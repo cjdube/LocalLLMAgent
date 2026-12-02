@@ -67,8 +67,7 @@ need the same answer, so none of them roll their own.
 - Overridable with the `TIMEZONE` environment variable.
 - Falls back to `"UTC"` if the path can't be resolved.
 
-Callers include `agent/tools/chrome_history.py`, `agent/tools/youtube.py`,
-`agent/tools/reminders.py`, and `tasks/morning_brief.py`.
+Callers include `agent/tools/reminders.py` and `tasks/morning_brief.py`.
 
 ## Testing it
 
@@ -92,8 +91,7 @@ whose UTC date is the next day. A midday timestamp exercises nothing:
 _item("EVENING", "2026-07-14T01:20:00Z")  # 9:20pm Jul 13 local
 ```
 
-Suites already doing this: `tests/test_youtube.py`, `tests/test_chrome_history.py`,
-`tests/test_push_log.py`, `tests/test_calendar.py`, `tests/test_morning_brief.py`,
+Suites already doing this: `tests/test_push_log.py`, `tests/test_calendar.py`, `tests/test_morning_brief.py`,
 `tests/test_daily_synthesis.py`, `tests/test_nudges.py`.
 
 ## Checklist for a new source

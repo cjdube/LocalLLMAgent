@@ -509,7 +509,7 @@ def _block_clickup_egress(monkeypatch):
     def _blocked(*a, **k):
         raise _ClickUpEgress(
             "a test reached the live ClickUp API. Stub the caller's clickup "
-            "function (e.g. monkeypatch.setattr(mod, 'backlog_anchors', ...)) "
+            "function (e.g. monkeypatch.setattr(mod, 'open_tickets', ...)) "
             "or clickup._get/_write."
         )
     monkeypatch.setattr(_clickup, "_get", _blocked)

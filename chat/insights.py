@@ -790,12 +790,10 @@ ROUTINE_USES = {
     # persist_or_email's fallback. No model, so no other service.
     "scribejay-daily_correspondence": ["gmail", "ntfy"],
     "scribejay-daily_youtube_learnings": ["youtube", "gmail", "ntfy"],
-    # Cross-source: yesterday's browsing + Likes matched against the wiki and the
-    # opportunity watchlist; gmail = notify's email fallback when the push fails.
-    # "nudges" both ways: it writes the dated archive and reads it back to drop
-    # a connection it already made.
-    "daily_synthesis": ["chrome", "youtube", "wiki", "opportunities", "nudges",
-                        "gmail", "ntfy"],
+    # Yesterday's AI-chat lessons (a vault file) matched against open ClickUp
+    # tickets in other projects; "nudges" = the archive it writes; gmail =
+    # notify's email fallback when the push fails.
+    "daily_synthesis": ["wiki", "clickup", "nudges", "gmail", "ntfy"],
     "scribejay-ai_chat_learnings": ["gmail", "ntfy"],  # source is local chat files; gmail = persist_or_email fallback
     "opportunity_digest": ["opportunities", "gmail", "ntfy"],
     "starred_blurbs": ["github", "ntfy"],

@@ -1,8 +1,7 @@
 """Helpers for the daily activity reviews, used here by tasks/daily_synthesis.py.
 
-The shape is: resolve the prior day, compact the fetched data to bound the prompt
-for the small local model, draft with the model, then persist to the Obsidian
-vault (emailing the draft if the vault write fails, so an entry is never silently
+The shape is: resolve the prior day, read the day's data, judge it with the
+model, then persist to the Obsidian vault (emailing the draft if the vault write fails, so an entry is never silently
 lost).
 
 ScribeJay's journaling entries follow the same shape and once shared this file.
@@ -39,48 +38,11 @@ def prior_day(now: datetime | None = None) -> tuple[datetime, datetime, "datetim
     return start, end, start.date()
 
 
-# Prompt-bounding caps. Daily volume is much smaller than the weekly run, so
-# these rarely bind — but they keep a heavy browsing day (or a link-dump video
-# description) from blowing past the local model's context window.
-# Sized for the cloud backend daily_chrome_learnings now runs on
-# (WREN_DAILY_CHROME_LEARNINGS_BACKEND=gemini). These were briefly 15/4: adding
-# per-site page paths made the prompt dense enough that the *local* model started
-# dropping whole template sections, and cutting the site count was how we paid
-# for it. A cloud model's context makes that unnecessary. Routing this task back
-# to ollama means lowering them again — the failure is silent (a section just
-# vanishes from the draft), so check the output if you switch.
-MAX_CHROME_SITES = 40
-
-# Page paths kept per site. The paths are what let the review say more than the
-# tab title did — "/gemini-api/docs/models" plus "/gemini-api/docs/pricing" is a
-# comparison, where the title alone is just "Gemini API".
-MAX_PAGES_PER_SITE = 6
-
-# Domains the user doesn't want reviewed (volunteer-admin portals, M365). Scoped to
-# the learnings tasks on purpose: chrome_history.NOISE_DOMAINS would also blind
-# the fetch_chrome_history tool in chat, and he still wants to be able to ask
-# about these sites there.
-_EXCLUDED_DOMAINS = [
-    d.lower() for d in prefs.section("learnings").get("excluded_domains", [])
-    if isinstance(d, str) and d
-]
-
-
-# Subject matter the user doesn't want reviewed at all, whatever it's hosted on.
-# Domain exclusions can't reach this: an excluded org's calendar event, or its page on
-# a site that's otherwise worth reviewing, has no domain to match against.
+# Subject matter the user doesn't want reviewed at all, from preferences.json.
 _EXCLUDED_KEYWORDS = [
     k.lower() for k in prefs.section("learnings").get("excluded_keywords", [])
     if isinstance(k, str) and k
 ]
-
-
-def _is_excluded(domain: str) -> bool:
-    """True if `domain` is an excluded domain or a subdomain of one, so a single
-    "sharepoint.com" entry covers every tenant. The port is stripped first:
-    Chrome's netloc carries one for local servers ("127.0.0.1:8420")."""
-    host = (domain or "").lower().split(":")[0]
-    return any(host == d or host.endswith("." + d) for d in _EXCLUDED_DOMAINS)
 
 
 def is_excluded_text(text: str) -> bool:
@@ -89,31 +51,6 @@ def is_excluded_text(text: str) -> bool:
     out of the vault entirely rather than to classify it precisely."""
     blob = (text or "").lower()
     return any(k in blob for k in _EXCLUDED_KEYWORDS)
-
-
-def compact_sites(sites: list) -> list:
-    """Drop excluded domains, trim to the top visited sites, and replace the full
-    `url` (long, and mostly tracking query strings) with the site's top page
-    paths. Excluding before the cap means MAX_CHROME_SITES budgets reviewable
-    sites rather than being spent on filtered ones.
-
-    `pages` is present only when the caller asked fetch_chrome_history for
-    pages_per_domain > 1, so a site without it degrades to domain+title."""
-    kept = [s for s in sites
-            if not _is_excluded(s.get("domain", ""))
-            and not is_excluded_text(s.get("title", ""))]
-    top = sorted(kept, key=lambda s: s.get("visits", 0), reverse=True)[:MAX_CHROME_SITES]
-    out = []
-    for s in top:
-        entry = {"domain": s.get("domain"), "title": s.get("title"), "visits": s.get("visits")}
-        # A single excluded page on an otherwise reviewable site drops just that
-        # path, not the whole site.
-        paths = [p.get("path") for p in (s.get("pages") or [])
-                 if p.get("path") and not is_excluded_text(p["path"])][:MAX_PAGES_PER_SITE]
-        if paths:
-            entry["pages"] = paths
-        out.append(entry)
-    return out
 
 
 def persist_or_email(content: str, prefix: str, day, subject: str,

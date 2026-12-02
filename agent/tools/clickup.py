@@ -797,8 +797,8 @@ def clickup_digest(since_ms: int = None, api_key: str = None) -> dict:
     }
 
 
-def backlog_anchors(api_key: str = None) -> dict:
-    """Open items that carry enough text to be matched against, for
+def open_tickets(api_key: str = None) -> dict:
+    """Every open item in every Space, with its Space name and description, for
     tasks/daily_synthesis.py. A **library function, not a chat tool** — same
     reason as clickup_digest: in chat the question is answered better by
     list_clickup_tasks, which can be asked follow-ups.
@@ -807,18 +807,10 @@ def backlog_anchors(api_key: str = None) -> dict:
     description on the list endpoint, so reading each item individually would
     cost one call per item against a 100/minute budget and learn nothing extra.
 
-    **An item with no description is left out, and `skipped` counts them.** A
-    bare title is not an anchor: it can only match its own spelling, which is
-    the tautology gather_project_anchors already skips a name-only project for.
-    It is worse than useless here — a two-word title is a two-token anchor, and
-    short anchors win that matcher's normalized score, so bare titles would
-    outrank the wiki while saying nothing. 25 of this account's 37 open items
-    were bare when this was written, which is why the count is returned rather
-    than swallowed: a backlog of nothing but titles makes this source contribute
-    nothing, and that reads exactly like a broken matcher.
-
-    Done items are excluded. A shipped idea is not something to be nudged
-    toward."""
+    **Open means not in a `closed` or `done` status type.** ClickUp's default
+    leaves out only the Closed group, and PodiumBoard's "complete" is type
+    `done`: without the second check, 49 finished items came back as open
+    (2026-12-02). A finished item is not something to nudge toward."""
     token, err = _client(api_key)
     if err:
         return err
@@ -827,7 +819,7 @@ def backlog_anchors(api_key: str = None) -> dict:
         team_id = _team_id(token)
         spaces = _spaces(token, team_id)
         if not spaces:
-            return {"items": [], "skipped": 0}
+            return {"items": []}
         tasks = _fetch_tasks(token, team_id, [a["id"] for a in spaces],
                              include_done=False)
     except _ClickUpError as e:
@@ -835,18 +827,22 @@ def backlog_anchors(api_key: str = None) -> dict:
     except Exception as e:
         return http_error(e)
 
-    items, skipped = [], 0
+    names = {s["id"]: s["name"] for s in spaces}
+    finished = {s["id"]: {st["status"] for st in s.get("statuses", [])
+                          if st.get("type") in ("closed", "done")} for s in spaces}
+    items = []
     for task in tasks:
-        description = (task.get("description") or "").strip()
-        if not description:
-            skipped += 1
+        space_id = (task.get("space") or {}).get("id")
+        status = (task.get("status") or {}).get("status", "")
+        if status in finished.get(space_id, ()):
             continue
         items.append({
             "title": task.get("name", "(no title)"),
-            "description": description[:_MAX_DESCRIPTION_CHARS],
-            "tags": [t.get("name", "") for t in task.get("tags", [])],
+            "space": names.get(space_id, ""),
+            "description": (task.get("text_content") or task.get("description")
+                            or "").strip()[:_MAX_DESCRIPTION_CHARS],
         })
-    return {"items": items, "skipped": skipped}
+    return {"items": items}
 
 
 def tagged_clickup_tasks(tags: list, api_key: str = None) -> dict:

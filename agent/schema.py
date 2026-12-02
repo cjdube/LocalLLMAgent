@@ -544,6 +544,20 @@ SETTINGS: tuple[Setting, ...] = (
         type="path", default="~/Vaults/llm-wiki-learnings/nudges", applies="live",
     ),
     Setting(
+        key="WREN_SYNTHESIS_PROJECT_SPACES", group="Wiki and learnings",
+        label="Nudges: project to ClickUp Space",
+        help="Which ClickUp Space each project in the AI-chat log belongs to, as "
+             "Project=Space pairs separated by commas. A nudge only links a lesson "
+             "to a ticket in a DIFFERENT Space; a project not listed here counts "
+             "as its own area.",
+        default="LocalLLMAgent=Wren, ScribeJay=Wren, ObsidianWikiAgent=Wren, "
+                "claude-skills=Wren, PodiumBoard=PodiumBoard, "
+                "PodiumBoardSite=PodiumBoard, Townsight=Townsight, "
+                "RunApp=Join Our Run, AiBuilderBlog=Blog, WorkoutTimer=Blog, "
+                "VibeFoundry=VibeFoundry, VFAD=VibeFoundry, one-sheeter=VibeFoundry",
+        applies="next_run",
+    ),
+    Setting(
         key="WREN_WIKI_LINT_ROOT", group="Wiki and learnings", label="Wiki lint checkout",
         help="The sibling checkout the wiki lint page shells out to. That repo "
              "owns the audit; Wren runs it as a subprocess with the checkout's "

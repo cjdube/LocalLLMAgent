@@ -15,8 +15,8 @@ Only three things are read out of each checkout: its README, its agent
 instructions (the first filename allowed by personal preferences), and the
 headings of docs/*.md. Nothing else — emphatically not config/.env, config/*.json,
 or any other file that happens to sit in a project directory. The registry is
-written to a store that a scheduled task refreshes and tasks/daily_synthesis.py
-reads, so anything picked up here travels.
+written to a store that a scheduled task refreshes and chat reads back, so
+anything picked up here travels.
 
 A checkout that fails any step degrades to a row with null fields rather than
 raising: one broken or half-cloned directory must not cost the other eleven.

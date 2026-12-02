@@ -1,689 +1,235 @@
-"""Connect yesterday's activity to the user's own accumulated knowledge and push a
-few high-confidence "these line up" nudges — Wren's first proactive-synthesis
-task. Non-interactive, run by launchd every morning after the daily learnings
-tasks have populated the day's signals.
+"""Find the link the user does not see: a lesson from yesterday's work on one
+project that would help an open ticket on a DIFFERENT project — and push it.
+Non-interactive, run by launchd every morning after ScribeJay's AI-chat log for
+yesterday has been written.
 
-The design follows the small-local-model constraint (see AGENTS.md): Python owns
-the structure. It reads yesterday's browsing + YouTube Likes + AI-agent chats (the
-"signals") and the user's projects + wiki pages + parked ClickUp items + watched or
-interesting companies (the "anchors"),
-and does the matching itself via token overlap — the model never rummages through
-everything looking for connections (a small model manufactures those). The model's
-only job is to judge a short, pre-matched candidate list, one candidate per call:
-score it 0-10 and write one line. Every candidate that scores MIN_NUDGE_SCORE or
-more becomes a nudge — no fixed count. No overlap, or no candidate that scores,
-means nothing is pushed; most days something does (98 of 120 runs to 2026-11-11).
+Why this shape (docs/daily-synthesis.md has the history). The first engine
+matched yesterday's activity to the SAME topic — he browsed Netlify, he has a
+Netlify ticket — and those are links he already sees: of 12 open nudges on
+2026-11-18 he wanted none. What he asked for instead is transfer: something done
+in one place that is useful in another. Transfer links share a shape, not words,
+so a keyword match cannot find them.
 
-Two kinds of candidate go into that list:
+The pipeline, with Python owning the structure (AGENTS.md):
 
-- CONNECTION — a signal against an anchor. What the task shipped with.
-- ECHO — a signal against a signal *from a different channel*. The same theme
-  reaching him twice independently in one day is itself a signal about what he's
-  actually chewing on, and no single-source pass can see it.
+1. Lessons — yesterday's `Learned` and `Accomplished` bullets from the AI-chat
+   log, each tagged with the project its session heading names. Bookkeeping
+   bullets ("Created a ClickUp ticket") are dropped: they record the work, not a
+   lesson from it.
+2. Tickets — every open ClickUp item in every Space.
+3. Match by meaning — both sides embedded locally with EMBED_MODEL; pairs in the
+   SAME area (WREN_SYNTHESIS_PROJECT_SPACES) are dropped, because a link inside
+   one project is one he already sees. The best MAX_CANDIDATES go on.
+4. Judge — one tool-free call per pair, thinking OFF: "would this lesson change
+   how he does that ticket?" scored 0-10 plus one line. Similarity alone cannot
+   do this: in the 2026-12-02 dry run real links sat at 0.73-0.78 and noise at
+   0.70-0.80; the judge put 6 of 7 real links at 7+.
+5. Every pair scoring MIN_NUDGE_SCORE or more becomes a nudge — no fixed count.
+   The tap adds the lesson to the ticket as a comment (agent/nudge_actions.py).
 
-The live output is an optional push; a dated copy is archived to SYNTHESIS_DIR so
-suggestions survive it. That archive is read back two ways: by agent/tools/nudges.py
-(so chat can answer "what have you suggested lately", which it could not before), and
-by this task itself, to drop a connection it already nudged — see drop_repeats.
-That directory is deliberately NOT the vault's raw/
-(LEARNINGS_DIR): raw/ is ObsidianWikiAgent's ingest queue, and these files are
-questions addressed to the user, not sources. Ingesting them produced dated orphan
-wiki pages that restated "is this worth adding?" as "the current focus involves
-…" — a fabrication by restatement. Nothing consequential is done either way, so
-there is no confirmation gate.
+The live output is a push; a dated copy is archived to SYNTHESIS_DIR, which is
+deliberately NOT the vault's raw/ (LEARNINGS_DIR): raw/ is ObsidianWikiAgent's
+ingest queue, and a nudge ingested as a source became a fabricated wiki page.
 
 Usage:
     python -m tasks.daily_synthesis
 """
 
+import math
 import re
 import sys
-from collections import Counter
 from pathlib import Path
+
+import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from agent import config, prefs
 from agent.loop import complete_text, resolve_backend, warm_model
-from agent import prefs
-from agent.tools.chrome_history import fetch_chrome_history
-from agent.tools.clickup import backlog_anchors
+from agent.nudge_actions import buttons, record, recent_targets
+from agent.tools.clickup import open_tickets
 from agent.tools.learnings_file import read_entry
 from agent.tools.notify import notify
-from agent.nudge_actions import action_for, buttons, record
-from agent.tools.nudges import _synthesis_dir, list_nudges
-from agent.tools.opportunities import get_watchlist, list_opportunities
-from agent.tools.projects import load_registry
-from agent.tools.wiki import list_project_pages, page_summaries
-from agent.tools.youtube import fetch_liked_videos
+from agent.tools.nudges import _synthesis_dir
 from tasks._common import notify_failure, setup_logger
-from agent.activity_log import (
-    MAX_PAGES_PER_SITE,
-    compact_sites,
-    persist_or_email,
-    prior_day,
-)
+from agent.activity_log import is_excluded_text, persist_or_email, prior_day
 
 
-# Where the nudge archive lands (a vault folder ObsidianWikiAgent does not walk —
-# see the module docstring) is resolved by agent/tools/nudges.py, which also reads
-# it back. One definition for the writer and the reader.
-
-# How far back drop_repeats looks for an already-made connection. Every repeat in
-# the real archive is inside a week — "Ollama runners → your 'omlx' notes" on
-# 2026-08-03 and again on 08-04, `lm-studio` on 07-24 and 07-25, "Claude Code came
-# at you twice" on 07-30 and 08-03 — so a week catches all of them. It is
-# deliberately not longer: because the rule keys on the anchor (see drop_repeats),
-# a wider window also suppresses genuinely new connections to a page he happens to
-# be active around, and the archive has one of those at 11 days ('ai-slop' on 07-26
-# for a repo, then on 08-06 for a video making a different point). Seven days keeps
-# that and drops the noise. This is the lever if the balance feels wrong.
+# A ticket nudged in the last week is skipped: the same ticket every morning is
+# noise even when each day's lesson is new.
 RECENT_NUDGE_DAYS = 7
 
-# How many pre-matched pairs of each kind are judged. This bounds time on the single
-# Ollama slot, NOT the number of nudges: each candidate is its own ~1s call (see
-# judge), so these sit well above a normal day's count. The two are separate so the
-# echoes (usually few) can't be crowded out by a browsing day that generates dozens
-# of anchor matches, or vice versa.
-MAX_ANCHOR_CANDIDATES = 15
-MAX_CROSS_CANDIDATES = 8
+# How many pairs are judged. Bounds time on the single Ollama slot, NOT the
+# number of nudges: each pair is its own ~0.7s call. Replayed on four real days
+# (2026-12-02): 1-4 of the 10 scored 7+.
+MAX_CANDIDATES = 10
 
-# The judge's 0-10 score a candidate needs to become a nudge. There is no cap on how
-# many pass: more real links make more nudges, none make none. Replayed 2026-11-12 on
-# 95 real candidates from 16 days: the scores split into 0-5 (29, coincidences such
-# as "level" or "after week") and 7-10 (66), with no 6; 20 of the 21 nudges the old
-# one-call judge kept scored 7 or more.
+# Spaces whose tickets are not project problems. The Blog Space holds post ideas
+# ABOUT the work; the judge prompt says to score them 0-2, and on the live replay
+# 3 of 11 nudges still went to them. Blog ideas are their own nudge kind, so they
+# are dropped here, in Python, rather than asked of the model again.
+SKIP_SPACES = {"Blog"}
+
+# The judge's 0-10 score a pair needs to become a nudge. No cap on how many pass.
+# Dry run 2026-12-02, 40 pairs x 3 reps against hand labels: >= 7 kept 6 of 7 real
+# links and 9 of 33 others; he chose this cut ("more rather than less").
 MIN_NUDGE_SCORE = 7
 
-# What the one tap does, asked at the end of the nudge. Python adds it, not the
-# model: asked to end with the button's question, the model copied the button's
-# description instead ("save the facts as a note for his wiki").
-_QUESTIONS = {"wiki": "Save it to the wiki?", "ticket": "Add it to the ticket?"}
+# Local embedding model, served by the same Ollama as the judge. Nothing leaves
+# the machine. Its documented task prefixes are used below.
+EMBED_MODEL = "nomic-embed-text"
+EMBED_TIMEOUT_S = 120
+_EMBED_BATCH = 64
 
-# A wiki page's summary as shown to the model. One line in the vault, so this rarely
-# binds; it's here so one long summary can't dominate the shortlist's size.
-MAX_ANCHOR_SUMMARY_CHARS = 200
+# How much of a ticket's description the embedder and the judge see.
+MAX_TICKET_CHARS = 600
 
-# Hard ceiling on a project anchor's token set. A project has far more text
-# available than a wiki page — a README, an AGENTS.md, a docs tree — and feeding
-# that in raw would rebuild the bug _ai_chat_signals documents below: a token set
-# that large overlaps everything and outranks every real pair. tasks/project_scan.py
-# already distils each project to a summary and ~15 topics for this reason; this is
-# the belt-and-braces bound, so a project anchor stays the same size class as a wiki
-# page's (~20-25 tokens) no matter what the model returns. Tokens are taken in
-# priority order — name, then summary, then topics — so the truncation drops the
-# tail of the topic list rather than the project's own name.
-MAX_PROJECT_ANCHOR_TOKENS = 40
+# Bullets that record the work rather than teach anything: on the 2026-12-02 dry
+# run, "Created a ClickUp ticket" and "Generated repository review report" matched
+# other projects' tickets on the words alone.
+_BOOKKEEPING_RE = re.compile(
+    r"ClickUp|ticket|repository review|review report|[Cc]ommit|[Pp]ushed")
 
-# Bullets taken from the AI-chat log. Bounds the prompt on a heavy chat day; the
-# file's bullets are ordered by session, so this keeps the earliest ones.
-MAX_AI_CHAT_BULLETS = 20
+# Throwaway session folders ("scratch-2026-12-01-8bd0c1", "silly-lumiere-1ccd6f")
+# are not projects.
+_THROWAWAY_RE = re.compile(r"^(scratch|summary-)|-[0-9a-f]{6}$")
 
-# Minimum token length for overlap matching. Short tokens ("api", "the", "app")
-# are too generic to anchor a real connection; the model filters the rest.
-_MIN_TOKEN_LEN = 4
+_SECTION_RE = re.compile(r"^\*\*(\w+)\*\*$")
+_LESSON_SECTIONS = ("Learned", "Accomplished")
 
-# Above this many tokens, a description is broad enough that sharing exactly one
-# word with another broad description is coincidence rather than signal — so a
-# pair of broad sides needs _MIN_BROAD_OVERLAP shared tokens to qualify. The rule
-# keys off the *smaller* side: a one-token anchor like the page `gemma-4` has only
-# one token to offer, and that single match is the strongest it can be.
-_BROAD_SET_SIZE = 8
-_MIN_BROAD_OVERLAP = 2
+_NAME = prefs.user_name()
+JUDGE_SYSTEM_PROMPT = f"""You check ONE possible link for {_NAME}. On one side is \
+something he learned or did while working on project A. On the other side is an \
+open ticket in a DIFFERENT project B.
 
-# When two signals share nearly all of the smaller one's tokens AND share several of
-# them, they are the same artifact seen twice, not two things about one theme — a
-# liked video whose link also sits in Chrome history, or a newsletter that ships the
-# same post as a video. Both thresholds are needed: the ratio alone would also drop
-# a legitimately thin echo (one page and one video sharing only "duckdb"), which is
-# a real echo, just a small one.
-_DUP_OVERLAP_RATIO = 0.75
-_DUP_MIN_OVERLAP = 4
+The question: would knowing what he learned in A change how he does the ticket in B, \
+or save him work on it? He works on many projects and does not always see that a \
+lesson from one fits another. That is the link you are looking for.
 
-# An echo claims "the same theme reached him twice", and one shared word is not a
-# theme — on real data a GitHub repo page and the chat bullet "Committed all changes
-# to `main`" became an echo on the token "main". Anchor pairs keep the single-token
-# rule (a wiki page named `gemma-4` has only one token to match), but a two-signal
-# pair always has richer text on both sides, so it can afford to be asked for more.
-_MIN_ECHO_OVERLAP = 2
+Score 0-10:
+- 0-2: they only share a word or a broad area (both mention meetings, email, a calendar).
+- 3-5: related, but the lesson would not change how he does the ticket.
+- 6-8: the lesson is a concrete step, fix or warning he can reuse on the ticket.
+- 9-10: the lesson already solves part of the ticket, and he would want to know today.
 
-# Share of the anchor corpus a token can appear in before it stops discriminating.
-# Anchoring on page *summaries* rather than names is what makes this necessary: prose
-# is full of words that are everywhere in the vault, and the first run of it matched
-# on {agent, design}, {backend, local}, {dashboard, wren} and {agent, through} — four
-# of five candidates were vocabulary coincidences rather than topical connections. A
-# fixed stopword list can't reach this (it would have to contain half of the user's
-# domain), so the set is computed from the corpus each run and tracks what his wiki is
-# actually about. Echoes are exempt: there the coincidence is *temporal* — the same
-# word arriving through two channels in one day means something even if the word is
-# common — and the anchor corpus isn't involved in the pair at all.
-_GENERIC_TOKEN_SHARE = 0.05
-
-# ...but never call a token filler on the evidence of fewer than this many pages. The
-# share alone would make any token shared by two pages generic in a ten-page vault,
-# which is a statistic about the sample size, not about the token.
-_GENERIC_TOKEN_FLOOR = 5
-
-# Long-but-generic words that would otherwise create spurious matches between
-# any tech page and any tech note. Deliberately short — the model is the real
-# filter; this only trims the most obvious noise before it gets there.
-_STOPWORDS = {
-    "http", "https", "html", "www", "com", "docs", "documentation", "guide",
-    "home", "page", "index", "blog", "news", "your", "with", "from", "this",
-    "that", "what", "using", "about", "into", "over", "more", "have", "will",
-}
-
-JUDGE_SYSTEM_PROMPT = f"""You are {prefs.user_name()}'s personal assistant. \
-Below is ONE candidate connection, found by a dumb keyword match. It is one of two \
-kinds:
-
-- CONNECTION — something {prefs.user_name()} did yesterday (browsed a site, Liked a \
-video, worked through something with an AI agent) lines up with something already in \
-his world (a page in his notes wiki, a project, a parked idea, or a company he tracks).
-- ECHO — the same theme reached him yesterday through two independent channels. The \
-repetition is the point: it says what he is actually chewing on.
-
-Score how strongly the two sides are about the SAME topic in a way that is useful \
-for him to know:
-- 0-2: the shared words are a coincidence (a common word, a site name, a login page).
-- 3-5: same broad area, but nothing he would act on.
-- 6-8: clearly the same topic; worth a note or a comment.
-- 9-10: a strong, non-obvious link he would want to act on today.
+A ticket that is an idea for a blog post ABOUT the work is not a project problem: \
+score it 0-2.
 
 Reply in exactly two lines, nothing else:
 SCORE: <a whole number 0-10>
-NUDGE: <one short line to him that names both sides and why they connect, e.g. \
-"You dug into DuckDB yesterday — it fits your 'local-analytics' note." or \
-"Stripe's PM archetypes came at you twice yesterday — reading and video." Ask no \
-question.>"""
+NUDGE: <one short line to him: what he learned in A, and what it does for the ticket in B>"""
 
 
-# The AI-chat log's section headers ("**Learned**") and the two empty-section
-# markers the learnings templates use.
-_SECTION_RE = re.compile(r"^\*\*(\w+)\*\*$")
-
-# Wiki pages whose name ends in a date are ObsidianWikiAgent's write-ups of the
-# daily/weekly logs — `daily-chrome-2026-07-24`, `ai-chat-learnings-2026-07-01`,
-# `strategic-weekly-review-...`. They are records of the user's activity, not concept
-# knowledge, so matching yesterday's activity against them is circular: on real data
-# yesterday's browsing matched the page written from yesterday's browsing. 49 of the
-# vault's 203 pages, so excluding them also frees up a quarter of the anchor set.
-_DATED_PAGE_RE = re.compile(r"\d{4}-\d{2}-\d{2}$")
+def project_spaces() -> dict:
+    """WREN_SYNTHESIS_PROJECT_SPACES as {project: space}. Malformed pairs are
+    skipped, not fatal: an unlisted project just counts as its own area."""
+    raw = config.getenv("WREN_SYNTHESIS_PROJECT_SPACES", "")
+    pairs = (p.split("=", 1) for p in raw.split(",") if "=" in p)
+    return {k.strip(): v.strip() for k, v in pairs if k.strip() and v.strip()}
 
 
-def _is_none_marker(bullet: str) -> bool:
-    """True for a bullet that is a template placeholder rather than a topic: "- None"
-    (the AI-chat log) or "- **None:** ..." (the daily logs)."""
-    text = bullet[2:].strip()
-    return not text or text.lower() == "none" or "**None:**" in text
-
-
-def _tokenize(text: str) -> set:
-    """Lowercase alphanumeric tokens of length >= _MIN_TOKEN_LEN, minus the
-    generic stopwords. The unit of overlap between a signal and an anchor."""
-    tokens = re.split(r"[^a-z0-9]+", (text or "").lower())
-    return {t for t in tokens if len(t) >= _MIN_TOKEN_LEN and t not in _STOPWORDS}
-
-
-def _match(a_tokens: set, b_tokens: set) -> dict | None:
-    """Shared tokens plus a size-normalized score, or None if the pair is too weak
-    to be a candidate.
-
-    The score is the overlap as a fraction of the *smaller* token set, not the raw
-    count: the sets are not the same size (a Chrome signal carries six page paths,
-    a wiki page name carries two words), and ranking by raw count just promotes
-    whichever side is wordiest. `_BROAD_SET_SIZE` handles the other end — see its
-    comment."""
-    overlap = a_tokens & b_tokens
-    if not overlap:
-        return None
-    smaller = min(len(a_tokens), len(b_tokens))
-    if len(overlap) < _MIN_BROAD_OVERLAP and smaller > _BROAD_SET_SIZE:
-        return None
-    return {"score": len(overlap) / smaller, "overlap": sorted(overlap)}
-
-
-def _ai_chat_signals(day, logger) -> list:
-    """Yesterday's AI-agent chats, read from the daily log ScribeJay's
-    `ai_chat_learnings` routine writes at 4:30 AM (this task runs at 5:45).
-    We read its output file, never its code — see docs/scribejay.md.
-
-    Deliberately the distilled file rather than the raw transcripts: a session's
-    text is capped at 12k chars, and a token set that large overlaps everything, so
-    it would match every anchor and rank above every real pair. The file's bullets
-    are one topic each — title-sized, like the other channels' signals. No file
-    (nothing chatted, or the 4:30 task hasn't run) means no channel, not a failure.
-
-    Only the "Learned" bullets. The file's other section is "Accomplished", which is
-    process ("Committed all changes to `main`") — on real data those matched wiki
-    pages on branch and repo names and nothing else. What he learned is the part that
-    can echo something else in his day."""
+def gather_lessons(day, logger) -> list:
+    """Yesterday's lessons as {project, area, kind, text} rows, from the AI-chat
+    log ScribeJay's `ai_chat_learnings` routine writes at 4:30 AM. We read its
+    output file, never its code — docs/scribejay.md. No file means no lessons,
+    not a failure."""
     result = read_entry("AI-Chat-Learnings", day)
     if "error" in result:
-        logger.info(f"no AI-chat signals: {result['error']}")
+        logger.info(f"no AI-chat log: {result['error']}")
         return []
-
-    signals, in_learned = [], False
+    areas = project_spaces()
+    lessons, project, section = [], None, None
     for line in result["content"].splitlines():
         stripped = line.strip()
-        section = _SECTION_RE.match(stripped)
-        if section:
-            in_learned = section.group(1) == "Learned"
+        if stripped.startswith("### "):
+            parts = stripped[4:].split(" · ")  # "### Claude · <Project> · 3:42 PM"
+            project = parts[1].strip() if len(parts) > 2 else None
+            section = None
             continue
-        # "None" is the learnings template's empty-section marker, not a topic.
-        if not in_learned or not stripped.startswith("- ") or _is_none_marker(stripped):
+        heading = _SECTION_RE.match(stripped)
+        if heading:
+            section = heading.group(1)
+            continue
+        if not (project and section in _LESSON_SECTIONS and stripped.startswith("- ")):
             continue
         text = stripped[2:].strip()
-        signals.append({"channel": "ai-chat", "kind": "discussed with an AI agent",
-                        "text": text, "tokens": _tokenize(text)})
-        if len(signals) >= MAX_AI_CHAT_BULLETS:
-            break
-    return signals
-
-
-def gather_signals(start, end, day, logger) -> list:
-    """Yesterday's activity as {channel, kind, text, tokens} rows. Each source is
-    guarded: a dead source contributes nothing rather than killing the run
-    (AGENTS.md: degrade, don't crash). `channel` is what makes an echo detectable —
-    see cross_channel_pairs."""
-    signals = []
-
-    try:
-        chrome = fetch_chrome_history(start.strftime("%Y-%m-%d"), end.strftime("%Y-%m-%d"),
-                                      pages_per_domain=MAX_PAGES_PER_SITE,
-                                      max_sites=None)  # summarizes the whole day; no context window to protect
-        if chrome.get("error"):  # returned, not raised, so the except below never sees it
-            logger.warning(f"chrome signals unavailable: {chrome['error']}")
-        for site in compact_sites(chrome.get("sites", [])):
-            paths = " ".join(site.get("pages") or [])
-            text = f"{site.get('title') or ''} ({site.get('domain') or ''}) {paths}".strip()
-            # The addresses a "save to wiki" tap fetches (agent/nudge_actions.py).
-            urls = [f"https://{site['domain']}{p}" for p in site.get("pages") or []
-                    if site.get("domain")]
-            signals.append({"channel": "chrome", "kind": "browsed", "text": text,
-                            "urls": urls,
-                            "tokens": _tokenize(f"{text} {site.get('domain') or ''}")})
-    except Exception as e:
-        logger.warning(f"chrome signals unavailable: {e}")
-
-    try:
-        yt = fetch_liked_videos(start.strftime("%Y-%m-%d"), end.strftime("%Y-%m-%d"))
-        if yt.get("error"):
-            logger.warning(f"youtube signals unavailable: {yt['error']}")
-        for video in yt.get("videos", []):
-            title = video.get("title") or ""
-            signals.append({"channel": "youtube", "kind": "watched",
-                            "text": f"{title} — {video.get('channel') or ''}".strip(" —"),
-                            "tokens": _tokenize(title)})
-    except Exception as e:
-        logger.warning(f"youtube signals unavailable: {e}")
-
-    try:
-        signals.extend(_ai_chat_signals(day, logger))
-    except Exception as e:
-        logger.warning(f"AI-chat signals unavailable: {e}")
-
-    return signals
-
-
-def _summary_head(summary: str) -> str:
-    """The summary bounded to MAX_ANCHOR_SUMMARY_CHARS, cut at a word boundary.
-
-    The same bound the *displayed* summary gets, applied before tokenizing too.
-    Without it a verbose wiki summary crowds the token budget and pushes the
-    project's own topics out: `wren.md` ran to 30 words ("...modeled after the
-    high-output, agile characteristics of the wren bird"), which was more than
-    the name and all ten topics combined and cost LocalLLMAgent the tokens
-    `rest`, `tailscale` and `tool`. A page describing the project *badly* was
-    displacing terms taken from the repo itself.
-
-    Cut at a word boundary because a mid-word slice leaves a fragment that is a
-    real token: `tailsca` matches nothing, but it still occupies a slot."""
-    if len(summary) <= MAX_ANCHOR_SUMMARY_CHARS:
-        return summary
-    head = summary[:MAX_ANCHOR_SUMMARY_CHARS]
-    return head[:head.rfind(" ")] if " " in head else head
-
-
-def _project_tokens(name: str, summary: str, topics: list) -> set:
-    """A project anchor's token set, capped at MAX_PROJECT_ANCHOR_TOKENS and
-    filled in priority order — the project's own name first, then what it is,
-    then what it's about. Truncation therefore costs the tail of the topic list,
-    never the name.
-
-    With `_summary_head` bounding the middle term, a typical project lands near
-    30 and the cap is a backstop rather than the thing doing the work.
-
-    Also used by gather_backlog_anchors, where the three terms are a ClickUp
-    task's title, description and tags. Nothing in here is project-specific —
-    it is "identity first, then what it is, then what it is about", which is the
-    same shape both sources have."""
-    tokens = []
-    for text in (name.replace("-", " "), _summary_head(summary), " ".join(topics)):
-        for token in sorted(_tokenize(text)):
-            if token not in tokens:
-                tokens.append(token)
-                if len(tokens) >= MAX_PROJECT_ANCHOR_TOKENS:
-                    return set(tokens)
-    return set(tokens)
-
-
-def gather_project_anchors(logger) -> tuple[list, set]:
-    """The user's own checkouts as anchors, plus the set of wiki page names those
-    anchors absorbed. Returns ([], set()) on any failure — a project scan that
-    hasn't run costs the merge, not the run.
-
-    This is the one anchor source that knows what he is *building* rather than
-    what he has written down, so it reaches connections no wiki page can: an
-    article on SSE reconnection has nothing to say to a page about note-taking,
-    but plenty to say to the repo that just moved to server-sent events.
-
-    Where a project also has a wiki page (matched on the page's `path:`
-    frontmatter — see agent/tools/wiki.py, and note the page for LocalLLMAgent is
-    called `wren`, which no slug rule could ever match), the two are merged into
-    ONE anchor and the page name is returned so the wiki loop can skip it.
-    Without that, the same project stands as two separate anchors, and since
-    _one_per_side dedupes by side identity it would happily place both — showing
-    the model one story twice, the exact thing that function exists to prevent."""
-    try:
-        projects = load_registry()
-    except Exception as e:
-        logger.warning(f"project anchors unavailable: {e}")
-        return [], set()
-    if not projects:
-        return [], set()
-
-    try:
-        pages = {p["path"]: p for p in list_project_pages()["projects"] if p.get("path")}
-    except Exception as e:
-        # The registry is still usable without the vault; only the merge is lost.
-        logger.warning(f"wiki project pages unavailable, not merging: {e}")
-        pages = {}
-
-    anchors, absorbed = [], set()
-    for project in projects:
-        name = project.get("name") or ""
-        topics = project.get("topics") or []
-        page = pages.get(name)
-        # The wiki page's summary is preferred: it carries the decisions and
-        # rationale the repo's own README leaves out, which is the half of a
-        # project the model can actually say something interesting about.
-        summary = (page.get("summary") if page else "") or project.get("summary") or ""
-        if not summary and not topics:
-            # Nothing but a name. Anchoring on that can only match its own
-            # spelling — the tautology the docstring above warns about — so skip
-            # it. project_scan already logged which projects these are and why.
+        if (not text or text.lower().rstrip(".") in ("none", "nothing")
+                or _BOOKKEEPING_RE.search(text) or _THROWAWAY_RE.search(project)
+                # The subjects he keeps out of every review (preferences.json).
+                or is_excluded_text(f"{project} {text}")):
             continue
-        if page:
-            absorbed.add(page["name"])
-        anchors.append({"kind": "project you're building", "label": name,
-                        "summary": summary[:MAX_ANCHOR_SUMMARY_CHARS],
-                        "tokens": _project_tokens(name, summary, topics)})
-
-    logger.info(f"{len(anchors)} project anchor(s), {len(absorbed)} merged with a wiki page")
-    return anchors, absorbed
+        lessons.append({"project": project, "area": areas.get(project, project),
+                        "kind": section, "text": text})
+    return lessons
 
 
-def gather_backlog_anchors(logger) -> list:
-    """Parked ClickUp items as anchors. Returns [] on any failure — same
-    per-source guard as every other source here.
-
-    Where gather_project_anchors knows what he *is* building, this knows what he
-    *meant to* build, and that is a different set: an article on columnar
-    storage has nothing to say to a repo that does not exist yet, and plenty to
-    say to the idea he wrote down for it three weeks ago and stopped touching.
-
-    Items with no description never arrive — agent/tools/clickup.py drops them
-    and says how many, for the reason spelled out there. The count is logged
-    rather than ignored, because a backlog of bare titles makes this source
-    contribute nothing at all, and silence here is indistinguishable from a
-    matcher that has broken.
-
-    A description is collapsed to one line before it is used as a summary. Every
-    other source here supplies a one-line summary already; a ClickUp description
-    is whatever he typed into the box, which for a parked idea is usually a
-    multi-paragraph design note. Its newlines land in a prompt whose candidates
-    are one per line, so an unflattened one turns a single numbered candidate
-    into what reads like several, and the last of them is a fragment. Cut with
-    _summary_head for the same reason it exists for wiki pages: a mid-word slice
-    leaves a real token behind."""
+def gather_tickets(logger) -> list:
+    """Open ClickUp items as {title, space, description}, or [] when ClickUp
+    can't be read — that costs today's nudges, never the run."""
     try:
-        result = backlog_anchors()
+        result = open_tickets()
     except Exception as e:
-        logger.warning(f"backlog anchors unavailable: {e}")
+        logger.warning(f"ClickUp tickets unavailable: {e}")
         return []
     if "error" in result:
-        logger.warning(f"backlog anchors unavailable: {result['error']}")
+        logger.warning(f"ClickUp tickets unavailable: {result['error']}")
         return []
-
-    anchors = []
-    for item in result.get("items", []):
-        description = " ".join(item["description"].split())
-        anchors.append({"kind": "idea you parked", "label": item["title"],
-                        "summary": _summary_head(description),
-                        "tokens": _project_tokens(item["title"], description,
-                                                  item["tags"])})
-    logger.info(f"{len(anchors)} backlog anchor(s), "
-                f"{result.get('skipped', 0)} skipped for having no description")
-    return anchors
+    return result["items"]
 
 
-def gather_anchors(logger) -> list:
-    """The user's existing world as {label, summary, tokens} rows: his own projects,
-    the ClickUp items he parked, wiki pages, and the companies he watches or has
-    marked interesting. Same per-source guard.
-
-    A page contributes its `**Summary**:` line as well as its name. Matching on the
-    name alone can only find lexical identity — "the thing you looked at is spelled
-    like a page you have" — which is tautological by construction and exactly the
-    reason the early nudges only ever restated the day back at him. The summary is
-    what lets "columnar store" reach a page called `duckdb-analytics`."""
-    anchors, absorbed = gather_project_anchors(logger)
-    # Next to the projects on purpose: the two answer "building" and "meant to
-    # build", and reading them together is what makes the pairing obvious.
-    anchors += gather_backlog_anchors(logger)
-
-    try:
-        result = page_summaries()
-        if "error" in result:
-            logger.warning(f"wiki anchors unavailable: {result['error']}")
-        for page in result.get("pages", []):
-            name, summary = page["name"], page.get("summary") or ""
-            # `absorbed`: this page is already standing as part of a project
-            # anchor. See gather_project_anchors.
-            if _DATED_PAGE_RE.search(name) or name in absorbed:
-                continue
-            anchors.append({"kind": "wiki page", "label": name, "summary": summary,
-                            "tokens": _tokenize(f"{name.replace('-', ' ')} {summary}")})
-    except Exception as e:
-        logger.warning(f"wiki anchors unavailable: {e}")
-
-    companies = {}
-    try:
-        for w in get_watchlist():
-            if w.get("company"):
-                companies[w["company"].lower()] = w["company"]
-    except Exception as e:
-        logger.warning(f"watchlist anchors unavailable: {e}")
-    try:
-        for item in list_opportunities(status="interested").get("opportunities", []):
-            if item.get("company"):
-                companies.setdefault(item["company"].lower(), item["company"])
-    except Exception as e:
-        logger.warning(f"opportunity anchors unavailable: {e}")
-    for company in companies.values():
-        # `exact`: half a company name is not the company. "Planet Fitness" matched
-        # the publication "UX Planet" on `planet` and, being a two-token anchor,
-        # outranked every page in the vault — short anchors win the normalized score.
-        anchors.append({"kind": "company you track", "label": company, "exact": True,
-                        "tokens": _tokenize(company)})
-
-    return anchors
+def embed(texts: list) -> list:
+    """One vector per text from the local Ollama. Raises on failure: without
+    embeddings there are no candidates, and that is a broken run, not a quiet day."""
+    host = config.getenv("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
+    vectors = []
+    for i in range(0, len(texts), _EMBED_BATCH):
+        r = requests.post(f"{host}/api/embed", timeout=EMBED_TIMEOUT_S,
+                          json={"model": EMBED_MODEL, "input": texts[i:i + _EMBED_BATCH]})
+        r.raise_for_status()
+        vectors += r.json()["embeddings"]
+    if len(vectors) != len(texts):
+        raise RuntimeError(f"embedder returned {len(vectors)} vectors for {len(texts)} texts")
+    return vectors
 
 
-def _ranked(pairs: list) -> list:
-    """Strongest pairs first. Ties on the normalized score break toward the pair
-    sharing more terms."""
-    pairs.sort(key=lambda p: (p["score"], len(p["overlap"])), reverse=True)
+def _cosine(a: list, b: list) -> float:
+    norm = math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b))
+    return sum(x * y for x, y in zip(a, b)) / norm if norm else 0.0
+
+
+def _ticket_text(ticket: dict) -> str:
+    return f"{ticket['title']}. {ticket['description'][:MAX_TICKET_CHARS]}"
+
+
+def candidate_pairs(lessons: list, tickets: list, lesson_vecs: list,
+                    ticket_vecs: list) -> list:
+    """Cross-area {lesson, ticket, similarity} pairs, most similar first, at most
+    one per lesson and two per ticket (so one broad ticket can't take every
+    slot), capped at MAX_CANDIDATES. Pure."""
+    scored = [(_cosine(lv, tv), lesson, ticket)
+              for lesson, lv in zip(lessons, lesson_vecs)
+              for ticket, tv in zip(tickets, ticket_vecs)
+              if lesson["area"] != ticket["space"]]
+    scored.sort(key=lambda s: -s[0])
+    used_lessons, per_ticket, pairs = set(), {}, []
+    for similarity, lesson, ticket in scored:
+        if lesson["text"] in used_lessons or per_ticket.get(ticket["title"], 0) >= 2:
+            continue
+        used_lessons.add(lesson["text"])
+        per_ticket[ticket["title"]] = per_ticket.get(ticket["title"], 0) + 1
+        pairs.append({"lesson": lesson, "ticket": ticket, "similarity": similarity})
+        if len(pairs) == MAX_CANDIDATES:
+            break
     return pairs
 
 
-def _one_per_side(pairs: list) -> list:
-    """Keep each pair only if neither of its sides has already placed a stronger one,
-    `pairs` already ranked. Both directions bite on real data: a Gemini browsing row
-    matched `google-gemini` and `google-gemini-api` and took three of five slots, and
-    one page (`claude-knowledge-base-design`) matched a tutorial and the video of that
-    same tutorial. Either way the shortlist ends up showing the model one story
-    several times instead of showing it the day."""
-    seen_signals, seen_anchors, kept = set(), set(), []
-    for p in pairs:
-        signal = p["signal"]["text"]
-        # Echoes have two signals and no anchor; key the second side the same way.
-        anchor = p["anchor"]["label"] if p["kind"] == "anchor" else p["other"]["text"]
-        if signal in seen_signals or anchor in seen_anchors:
-            continue
-        seen_signals.add(signal)
-        seen_anchors.add(anchor)
-        kept.append(p)
-    return kept
-
-
-def _same_artifact(match: dict) -> bool:
-    """True when a pair is one thing seen twice rather than two things about one
-    theme. See _DUP_OVERLAP_RATIO."""
-    return (match["score"] >= _DUP_OVERLAP_RATIO
-            and len(match["overlap"]) >= _DUP_MIN_OVERLAP)
-
-
-def generic_tokens(anchors: list) -> set:
-    """Tokens common enough across the anchor corpus to carry no signal. See
-    _GENERIC_TOKEN_SHARE and _GENERIC_TOKEN_FLOOR."""
-    if not anchors:
-        return set()
-    counts = Counter(token for anchor in anchors for token in anchor["tokens"])
-    limit = max(_GENERIC_TOKEN_FLOOR, int(len(anchors) * _GENERIC_TOKEN_SHARE))
-    return {token for token, count in counts.items() if count >= limit}
-
-
-def candidate_pairs(signals: list, anchors: list) -> list:
-    """CONNECTION candidates: each signal against each anchor sharing a token that
-    still discriminates. Pure — half of the matching step."""
-    generic = generic_tokens(anchors)
-    pairs = []
-    for sig in signals:
-        for anc in anchors:
-            if anc.get("exact"):
-                # A company is matched on its whole name, so no token is generic to
-                # it — dropping one would make the name unmatchable.
-                m = _match(sig["tokens"], anc["tokens"])
-                if not m or set(m["overlap"]) != anc["tokens"]:
-                    continue
-            else:
-                m = _match(sig["tokens"] - generic, anc["tokens"] - generic)
-                if not m:
-                    continue
-            pairs.append({"kind": "anchor", "signal": sig, "anchor": anc, **m})
-    return _one_per_side(_ranked(pairs))[:MAX_ANCHOR_CANDIDATES]
-
-
-def cross_channel_pairs(signals: list) -> list:
-    """ECHO candidates: signals from DIFFERENT channels that share tokens — the same
-    theme arriving twice independently in one day.
-
-    Same-channel pairs are excluded: two pages on one site, or two bullets from one
-    chat, sharing a word is one thing seen once, not an echo.
-
-    So are same-artifact pairs (_same_artifact), and that filter is doing most of the
-    work: chrome_history.NOISE_DOMAINS drops youtube.com but not youtu.be or the
-    newsletter redirectors, so a Liked video's own link is usually in the day's
-    browsing too. On real data all three echo slots went to one video and one article
-    matched against themselves before this."""
-    pairs = []
-    for i, a in enumerate(signals):
-        for b in signals[i + 1:]:
-            if a["channel"] == b["channel"]:
-                continue
-            m = _match(a["tokens"], b["tokens"])
-            if m and len(m["overlap"]) >= _MIN_ECHO_OVERLAP and not _same_artifact(m):
-                pairs.append({"kind": "cross", "signal": a, "other": b, **m})
-    return _one_per_side(_ranked(pairs))[:MAX_CROSS_CANDIDATES]
-
-
-def drop_repeats(pairs: list, recent_nudges: list) -> list:
-    """Candidates whose connection was already nudged recently, removed.
-
-    An anchor pair is a repeat when a past nudge NAMES THE SAME ANCHOR — its
-    label's tokens all appear in the line. Deliberately not "shares the overlap
-    terms": the archived nudge is model-written prose, and the matcher's overlap
-    is an artifact of tokenizing, so the two vocabularies routinely disagree. A
-    dry run caught exactly that — the `screenwatch-kit` pair matched on
-    {capture, logs}, while the nudge it was repeating said "the
-    `daily_synthesis.log` setup fits your `screenwatch-kit` workflow", sharing
-    neither term. The anchor's name is the one part the model is told to name and
-    reliably does.
-
-    An anchor with no usable tokens (nothing over _MIN_TOKEN_LEN) falls back to
-    the overlap, because an empty token set is a subset of everything and would
-    otherwise suppress the entire shortlist. Echoes have no anchor at all, so
-    they keep the overlap rule — safe because _MIN_ECHO_OVERLAP already demands
-    two shared terms, and on real data {claude, code} is what "Claude Code came
-    at you twice" repeats on.
-
-    The cost, stated plainly: a genuinely NEW connection to a page nudged three
-    days ago is suppressed with the stale one. RECENT_NUDGE_DAYS is the lever —
-    see its comment for why the window is as short as it is."""
-    seen = [_tokenize(text) for text in recent_nudges]
-    kept = []
-    for pair in pairs:
-        terms = set(pair["overlap"])
-        if pair["kind"] == "anchor":
-            label = _tokenize(pair["anchor"]["label"].replace("-", " "))
-            terms = label or terms
-        if any(terms <= nudge for nudge in seen):
-            continue
-        kept.append(pair)
-    return kept
-
-
-def recent_nudges(days: int, logger) -> list:
-    """The nudge lines pushed in the last `days` days, or [] if the archive can't
-    be read. A missing or unreadable SYNTHESIS_DIR costs the repeat filter, never
-    the run — the same per-source guard every other input here gets."""
-    try:
-        result = list_nudges(days=days, max_rows=None)  # suppression needs every row
-    except Exception as e:
-        logger.warning(f"nudge archive unavailable, not suppressing repeats: {e}")
-        return []
-    if "error" in result:
-        logger.warning(f"nudge archive unavailable, not suppressing repeats: {result['error']}")
-        return []
-    return [row["text"] for row in result["nudges"]]
-
-
-def render_candidates(pairs: list) -> str:
-    """The candidate shortlist as the model's user prompt. The CONNECTION/ECHO label
-    matches the two kinds the system prompt describes."""
-    lines = []
-    for i, p in enumerate(pairs, 1):
-        sig = p["signal"]
-        if p["kind"] == "cross":
-            other = p["other"]
-            lines.append(
-                f"{i}. ECHO — yesterday he {sig['kind']}: \"{sig['text']}\"\n"
-                f"   and he {other['kind']}: \"{other['text']}\"\n"
-                f"   shared terms: {', '.join(p['overlap'])}"
-            )
-        else:
-            anc = p["anchor"]
-            # The summary is what makes a match judgeable: "google-stitch" alone tells
-            # the model nothing about whether the connection is real.
-            summary = (anc.get("summary") or "")[:MAX_ANCHOR_SUMMARY_CHARS]
-            lines.append(
-                f"{i}. CONNECTION — yesterday he {sig['kind']}: \"{sig['text']}\"\n"
-                f"   existing {anc['kind']}: \"{anc['label']}\""
-                + (f" — {summary}" if summary else "") + "\n"
-                f"   shared terms: {', '.join(p['overlap'])}"
-            )
-    return "\n".join(lines)
+def render_candidate(pair: dict, day) -> str:
+    """One pair as the judge's user prompt — the format the dry run measured."""
+    lesson, ticket = pair["lesson"], pair["ticket"]
+    return (f"A. Project {lesson['project']} ({day:%Y-%m-%d}), he {lesson['kind'].lower()}:\n"
+            f"{lesson['text']}\n\n"
+            f"B. Open ticket in {ticket['space']}: {ticket['title']}\n"
+            f"{ticket['description'][:MAX_TICKET_CHARS]}")
 
 
 _SCORE_RE = re.compile(r"^\s*SCORE:\s*(\d+)", re.M | re.I)
@@ -698,28 +244,21 @@ def parse_verdict(text: str) -> tuple | None:
     return min(int(score.group(1)), 10), nudge.group(1).strip()
 
 
-def with_question(line: str, pair: dict) -> str:
-    """The nudge with its one-tap question appended in Python. A company has no
-    action, so it asks nothing."""
-    action = action_for(pair)
-    return f"{line} {_QUESTIONS[action]}" if action else line
+def with_tap(line: str, pair: dict) -> str:
+    """The nudge plus what a tap writes, said in Python: the push used to end in
+    a bare "Add it to the ticket?" and he could not tell what a tap would do."""
+    return f"{line} Tap: adds this lesson to \"{pair['ticket']['title']}\"."
 
 
-def judge(candidates: list, logger, backend) -> list:
-    """Score each candidate in its own tool-free call, thinking OFF; return
-    (score, line, pair) for every reply that parsed, best first.
-
-    One call per candidate replaced one thinking-ON call over the whole list. That
-    call ran out of num_predict on 23% of first tries and gave up on 7 of 117 runs:
-    a replay of a give-up day with 8192 tokens stopped on its own at 5,129 — long,
-    honest drafting and redrafting, not a loop — so the 3,072 budget was simply too
-    small. Thinking OFF, a single candidate is a two-line template: 95 of 95 real
-    candidates parsed, at 0.8s each (2026-11-12). Each pair also carries its score,
-    which record() stores for /nudges."""
+def judge(candidates: list, day, logger, backend) -> list:
+    """Score each pair in its own tool-free call, thinking OFF; return
+    (score, line, pair) for every reply that parsed, best first. Thinking OFF
+    because this fills a two-line template and thinking tokens share the
+    num_predict budget (AGENTS.md); 120 of 120 dry-run calls parsed."""
     verdicts = []
     for i, pair in enumerate(candidates, 1):
         raw = complete_text(system_prompt=JUDGE_SYSTEM_PROMPT,
-                            user_prompt=render_candidates([pair]),
+                            user_prompt=render_candidate(pair, day),
                             logger=logger, backend=backend, think=False)
         logger.info(f"Judge [{i}]: {' | '.join((raw or '').strip().splitlines())}")
         verdict = parse_verdict(raw)
@@ -738,63 +277,59 @@ def main() -> int:
     logger.info("Starting daily synthesis run")
 
     try:
-        start, end, day = prior_day()
+        _, _, day = prior_day()
         logger.info(f"Day: {day}")
 
-        signals = gather_signals(start, end, day, logger)
-        anchors = gather_anchors(logger)
-        logger.info(f"{len(signals)} signal(s) {dict(Counter(s['channel'] for s in signals))}, "
-                    f"{len(anchors)} anchor(s), "
-                    f"{len(generic_tokens(anchors))} token(s) too common to discriminate")
-
-        candidates = candidate_pairs(signals, anchors) + cross_channel_pairs(signals)
-        logger.info(f"{len(candidates)} candidate(s) after overlap match "
-                    f"({sum(1 for c in candidates if c['kind'] == 'cross')} echo)")
-        if not candidates:
-            # No token overlap between yesterday and the user's world — the common
-            # case. Log the run-complete boundary (the dashboard reads status
-            # from the log) and stop before warming the model.
-            logger.info("No overlaps; nothing to synthesize")
+        lessons = gather_lessons(day, logger)
+        if not lessons:
+            logger.info("No lessons from yesterday; nothing to synthesize")
+            logger.info("Daily synthesis run complete")
+            return 0
+        tickets = gather_tickets(logger)
+        try:
+            recent = recent_targets(RECENT_NUDGE_DAYS)
+        except Exception as e:
+            logger.warning(f"nudge store unavailable, not skipping repeats: {e}")
+            recent = set()
+        tickets = [t for t in tickets if t["space"] not in SKIP_SPACES]
+        fresh = [t for t in tickets if t["title"] not in recent]
+        logger.info(f"{len(lessons)} lesson(s), {len(tickets)} open ticket(s), "
+                    f"{len(tickets) - len(fresh)} skipped as nudged in the last "
+                    f"{RECENT_NUDGE_DAYS} days")
+        if not fresh:
+            logger.info("No tickets to match; nothing to synthesize")
             logger.info("Daily synthesis run complete")
             return 0
 
-        # Drop connections already made in the last RECENT_NUDGE_DAYS days — see drop_repeats.
-        # Done before the model call, so a suppressed pair costs nothing and the
-        # judge's time goes to what's actually new.
-        matched = len(candidates)
-        candidates = drop_repeats(candidates, recent_nudges(RECENT_NUDGE_DAYS, logger))
-        if len(candidates) < matched:
-            logger.info(f"{matched - len(candidates)} candidate(s) dropped as repeats "
-                        f"of the last {RECENT_NUDGE_DAYS} days")
+        lesson_vecs = embed([f"search_query: {l['text']}" for l in lessons])
+        ticket_vecs = embed([f"search_document: {_ticket_text(t)}" for t in fresh])
+        candidates = candidate_pairs(lessons, fresh, lesson_vecs, ticket_vecs)
+        logger.info(f"{len(candidates)} cross-project candidate(s)")
         if not candidates:
-            # Distinct from the no-overlap case above: the day DID line up with his
-            # world, we just said so already. Saying which is what keeps a quiet
-            # morning readable in the log (AGENTS.md: a run that produces less has
-            # to say why).
-            logger.info(f"All {matched} candidate(s) were repeats of the last "
-                        f"{RECENT_NUDGE_DAYS} days; nothing to synthesize")
+            logger.info("Every lesson was from the same area as every ticket; "
+                        "nothing to synthesize")
             logger.info("Daily synthesis run complete")
             return 0
-
-        # Log what the model was given, not just what it returned: a thin nudge is
-        # either a bad candidate or bad judgment, and the output alone can't say which.
-        prompt = render_candidates(candidates)
-        logger.info(f"Candidates:\n{prompt}")
 
         backend = resolve_backend("daily_synthesis")
         warm_model(logger=logger, backend=backend)
-        verdicts = judge(candidates, logger, backend)
-        kept = [v for v in verdicts if v[0] >= MIN_NUDGE_SCORE]
-        logger.info(f"{len(kept)} of {len(candidates)} candidate(s) scored "
-                    f">= {MIN_NUDGE_SCORE}")
+        verdicts = judge(candidates, day, logger, backend)
+        passed = [v for v in verdicts if v[0] >= MIN_NUDGE_SCORE]
+        # One nudge per ticket: two lessons for one ticket made two near-identical
+        # lines in one push on the replay. Verdicts are best first, so the best stays.
+        seen, kept = set(), []
+        for v in passed:
+            if v[2]["ticket"]["title"] not in seen:
+                seen.add(v[2]["ticket"]["title"])
+                kept.append(v)
+        logger.info(f"{len(passed)} of {len(candidates)} candidate(s) scored "
+                    f">= {MIN_NUDGE_SCORE}, {len(kept)} after one per ticket")
         if not kept:
-            # The healthy quiet day: every candidate was judged and none was a real
-            # link. Unparsable replies already warned inside judge().
-            logger.info("No genuine connections; nothing to push")
+            logger.info("No lesson fit another project's ticket; nothing to push")
             logger.info("Daily synthesis run complete")
             return 0
 
-        tagged = [(with_question(line, pair), pair) for _, line, pair in kept]
+        tagged = [(with_tap(line, pair), pair) for _, line, pair in kept]
         nudges = [text for text, _ in tagged]
         # Numbered, because each button is labelled with its nudge's number.
         message = "\n".join(f"{i}. {n}" for i, n in enumerate(nudges, 1))
@@ -805,20 +340,13 @@ def main() -> int:
             logger.warning(f"nudge buttons unavailable, pushing without them: {e}")
             actions = None
         # One-shot alert (nothing retries it), so fall back to email if the push
-        # fails — same "don't lose it" choice as notify_failure. The push is the
-        # live channel; the vault write below is the durable archive. The email
-        # carries no buttons; the stored rows still expire on their own.
-        result = notify(message=message, title="Wren: connections worth a look",
-                        priority="default", email_fallback=True,
-                        actions=actions)
+        # fails. The push is the live channel; the archive below is the record.
+        result = notify(message=message, title="Wren: a lesson that fits elsewhere",
+                        priority="default", email_fallback=True, actions=actions)
         if result.get("error"):
             logger.warning(f"synthesis push did not send: {result['error']}")
         logger.info(f"Pushed {len(nudges)} nudge(s)")
 
-        # Persist a reviewable copy: one file per day in SYNTHESIS_DIR, outside the
-        # vault's ingest queue (see the module docstring). The push scrolls off the
-        # phone; this is the record the user scrolls back through later. Each nudge
-        # already names both sides, so the bullet list is self-contained.
         body = (f"## Synthesis Suggestions: {day:%B %-d, %Y}\n\n"
                 + "\n".join(f"- {n}" for n in nudges) + "\n")
         persist_or_email(

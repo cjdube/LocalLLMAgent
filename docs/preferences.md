@@ -144,40 +144,18 @@ league you already follow is free.
 
 ### `learnings`
 
-What the daily learnings reviews ignore. Scoped to those tasks only:
-`fetch_chrome_history` still returns this data, so chat can answer questions
-about it.
+`excluded_keywords` — subject matter kept out of the daily synthesis entirely.
+Case-insensitive substrings, matched against each AI-chat lesson and its project
+name (`agent/activity_log.py:is_excluded_text`); a match drops the lesson before
+it is embedded or judged, so it can never become a nudge or a ClickUp comment.
 
-`excluded_keywords` — subject matter kept out of the review entirely, whatever
-it's hosted on. Case-insensitive substrings, matched against:
+Substring matching is blunt on purpose (the goal is keeping a subject out, not
+classifying it), so pick distinctive terms. A short or common term will over-match.
 
-- a **browsed site's title** — the site is dropped
-- a **single page path** — that path is dropped, the site is kept
-
-Substring matching is blunt on purpose (the goal is keeping a subject out of the
-vault, not classifying it), so pick distinctive terms. A short or common term
-will over-match.
-
-`excluded_domains` — domains kept out of the daily learnings reviews
-(`agent/activity_log.py:compact_sites`). Volunteer-admin portals and
-Microsoft 365 live here: real activity, but not something to review.
-
-Scoped to the learnings tasks only. `fetch_chrome_history` still returns these
-sites, so chat can answer "what was I doing on the volunteer portal last week?"
-— that's the difference between this list and `chrome_history.NOISE_DOMAINS`,
-which blinds the tool everywhere.
-
-An entry matches the domain **and its subdomains**, so `sharepoint.com` covers
-every tenant (`acme.sharepoint.com`) and `example.org` covers
-`secure.example.org`. It is not a substring match — `notsharepoint.com` is kept.
-Ports are stripped before matching, so `127.0.0.1` would cover
-`127.0.0.1:8420`. Empty list = nothing excluded.
-
-Note that a service's own domain isn't always enough: a Salesforce-backed
-volunteer portal can serve from both `<org>.my.site.com` and
-`<org>.my.salesforce.com`, and both need listing. After adding an entry, check a
-real day against it (see the exclusion tests in
-`tests/test_activity_log.py`).
+`excluded_domains` — **no longer read by Wren** (since 2026-12-02). It kept
+domains out of the browsing signals daily synthesis used to read; synthesis now
+reads only the AI-chat log. An entry left in the file does nothing; use
+`excluded_keywords` to keep a subject out.
 
 ### `job_search`
 

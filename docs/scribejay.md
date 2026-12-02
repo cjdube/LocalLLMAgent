@@ -28,8 +28,8 @@ did I do yesterday?", Wren answers from `get_events_by_date` and `search_wiki`,
 not by re-fetching Chrome history herself.
 
 `tasks/daily_synthesis.py` is deliberately **not** journaling and stays with
-Wren. Journaling is "write down what was done"; synthesis applies yesterday's
-activity to notes and projects, which is reasoning.
+Wren. Journaling is "write down what was done"; synthesis applies a lesson
+from one project to another project's open ticket, which is reasoning.
 
 ## The direction of knowledge
 
@@ -79,12 +79,11 @@ Wren went from 55 registered tools to 51 at the time of the split. The registry
 has grown since — `len(TOOLS)` is 57 today — so read that as what the split
 removed, not as a current count.
 
-Two capture modules **stay** in `agent/tools/`: `tasks/daily_synthesis.py` calls
-`fetch_chrome_history` and `fetch_liked_videos`, and synthesis is Wren's. They
-are plain library modules with no `TOOL_SCHEMA`, and `tests/test_toolset.py` has
-two guard tests that fail if one grows a schema back or reappears in the
-registry. ScribeJay carries its own copies; that duplication is the intended
-cost of the boundary above.
+Two capture modules, `chrome_history.py` and `youtube.py`, stayed in
+`agent/tools/` after the split because `tasks/daily_synthesis.py` read browsing
+and YouTube Likes. Since 2026-12-02 synthesis reads only the AI-chat log, so both
+were deleted; ScribeJay keeps its own copies. `tests/test_toolset.py` still
+fails if any capture tool reappears in Wren's registry.
 
 `agent/tools/strava.py` had no such second caller and left with ScribeJay, as did
 `set_event_color()` from `agent/tools/calendar.py`.

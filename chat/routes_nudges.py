@@ -19,8 +19,7 @@ logger = logging.getLogger("wren")
 
 nudges_bp = Blueprint("nudges", __name__)
 
-_DONE = {"wiki": "Saved to the wiki queue — it lands on the next ingest run.",
-         "ticket": "Added as a comment on the ClickUp item."}
+_DONE = {"ticket": "Added the lesson as a comment on the ClickUp item."}
 
 
 @nudges_bp.route("/api/nudges/act", methods=["POST"])

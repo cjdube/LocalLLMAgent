@@ -238,7 +238,6 @@ This is where most of the constants are. Nearly all follow the same shape.
 | `wiki.search_wiki` | `MAX_SEARCH_RESULTS` 20 | `MAX_SEARCH_CHARS` 4000 | `_HEAD_CHARS` 2048 per page read. |
 | `wiki` lens index | `MAX_INDEX_LENSES` 8 | `MAX_INDEX_CHARS` 600 | Char budget usually bites first: descriptions run 150-200 chars, so ~3 exhaust it. |
 | `calendar` | `MAX_CHAT_EVENTS` 50 | `MAX_CHAT_EVENT_CHARS` 6000 | |
-| `chrome_history` | `MAX_CHAT_SITES` 60 | `MAX_CHAT_SITE_CHARS` 6000 | `_MAX_PATH_CHARS` 120 per path. |
 | `google_tasks` | `_MAX_FETCH` 1000 | `_MAX_CHAT_TASK_CHARS` 5500 | Fetch cap stops a runaway account spinning. |
 | `nudges.list_nudges` | `MAX_CHAT_ROWS` 25 | `MAX_CHAT_CHARS` 5000 | `MAX_DAYS` 90, `DEFAULT_DAYS` 14. |
 | `opportunities` | `_LIST_LIMIT` 20 | `_LIST_CHARS` 5500 | |
@@ -268,9 +267,8 @@ supporting detail. A project with a 300-page `docs/` tree would contribute
 distilled off a table of contents instead of off the pitch. The cap keeps the
 titles a minority of their own prompt.
 
-It does **not** bound the anchor `daily_synthesis` matches against. That anchor is
-name + summary + topics only (`MAX_TOPICS` 15, `MAX_SUMMARY_CHARS` 300); doc
-titles never reach it. They exist only to inform the distillation.
+Doc titles exist only to inform the distillation; the stored project is name +
+summary + topics (`MAX_TOPICS` 15, `MAX_SUMMARY_CHARS` 300).
 
 Measured 2026-08-23 across the real `PROJECTS_DIR`: exactly one checkout has a
 `docs/` tree at all — LocalLLMAgent, 32 titles, 1018 chars total, longest title
@@ -293,10 +291,9 @@ tool-result problem. Their limits bound the **input** they compact into a prompt
 
 | Task | Constants |
 |---|---|
-| `agent/activity_log.py` | `MAX_CHROME_SITES` 40, `MAX_PAGES_PER_SITE` 6 |
-| `daily_synthesis` | `MAX_ANCHOR_CANDIDATES` 15, `MAX_CROSS_CANDIDATES` 8 (one ~1s judge call each — a bound on slot time, not on nudges), `MIN_NUDGE_SCORE` 7, `MAX_ANCHOR_SUMMARY_CHARS` 200, `MAX_PROJECT_ANCHOR_TOKENS` 40, `MAX_AI_CHAT_BULLETS` 20, `RECENT_NUDGE_DAYS` 7 |
+| `daily_synthesis` | `MAX_CANDIDATES` 10 (one ~0.7s judge call each — a bound on slot time, not on nudges), `MIN_NUDGE_SCORE` 7, `MAX_TICKET_CHARS` 600, `RECENT_NUDGE_DAYS` 7 |
 | `opportunity_digest` | `MAX_SCORE_ITEMS` 40 (batch size — one model call per batch), `_SNIPPET_CHARS` 300, `_EDGAR_MAX_PAGES` 3, `_HN_MAX_PAGES` 3, `_EDGAR_DEFAULT_LOOKBACK_DAYS` 7 |
-| `project_scan` | `MAX_TOPICS` 15, `MAX_SUMMARY_CHARS` 300 (kept under `daily_synthesis`'s own 200-char anchor cap so it doesn't waste prompt budget) |
+| `project_scan` | `MAX_TOPICS` 15, `MAX_SUMMARY_CHARS` 300 |
 | `starred_blurbs` | `README_CHARS` 2000 |
 | `log_inspector` | `MAX_DETAIL_LINE` 150, and it fits its whole push inside `notify._MAX_MESSAGE_CHARS` |
 | `bg_worker` | `MAX_TRANSIENT_ATTEMPTS` 3 |

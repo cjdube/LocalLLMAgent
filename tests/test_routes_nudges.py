@@ -42,10 +42,10 @@ def test_get_is_not_allowed(client):
 
 
 def test_done_tap_pushes_an_ack(client, pushes, monkeypatch):
-    monkeypatch.setattr(na, "perform", lambda nid: {"done": True, "row": {"action": "wiki"}})
+    monkeypatch.setattr(na, "perform", lambda nid: {"done": True, "row": {"action": "ticket"}})
     resp = client.post(f"/api/nudges/act?token={na.make_token('abc')}")
     assert resp.get_json() == {"ok": True}
-    assert "wiki" in pushes[0]["message"]
+    assert "ClickUp" in pushes[0]["message"]
 
 
 def test_repeat_tap_is_ok_with_no_second_push(client, pushes, monkeypatch):
@@ -85,7 +85,7 @@ def test_page_lists_rows(auth_client, monkeypatch):
 def test_page_act_runs_the_same_action_with_no_push(auth_client, pushes, monkeypatch):
     seen = []
     monkeypatch.setattr(na, "perform",
-                        lambda nid: seen.append(nid) or {"done": True, "row": {"action": "wiki"}})
+                        lambda nid: seen.append(nid) or {"done": True, "row": {"action": "ticket"}})
     assert auth_client.post("/api/nudges/abc/act").status_code == 200
     assert seen == ["abc"] and pushes == []
 

@@ -1,9 +1,13 @@
 # The project registry — how it works
 
-Wren scans the user's local checkouts each morning and turns each one into an
-anchor for [daily synthesis](daily-synthesis.md), so the prior day's reading can
-be matched against **what he is actually building** — not just what he has
-written notes about.
+Wren scans the user's local checkouts each morning and distils each one into a
+summary and topics, so chat (`list_projects`, `read_project`) can answer from
+**what he is actually building** — not just what he has written notes about.
+
+> **Since 2026-12-02 [daily synthesis](daily-synthesis.md) no longer reads this
+> registry.** It was built as synthesis's project anchor; the rewrite matches
+> AI-chat lessons to ClickUp tickets instead. Passages below about anchors,
+> `gather_project_anchors` and `_project_tokens` describe that removed use.
 
 ## Why it exists
 
@@ -32,7 +36,6 @@ note-taking and plenty to say to the repo that just moved to server-sent events.
 | `agent/tools/projects.py` | Deterministic scan of `PROJECTS_DIR`, the `config/projects.json` store, and the two chat tools. |
 | `tasks/project_scan.py` | Distils each project to a summary + topics; writes the store. Daily 5:30 AM. |
 | `agent/tools/wiki.py` (`list_project_pages`) | Finds the vault pages marked `project: true`. |
-| `tasks/daily_synthesis.py` (`gather_project_anchors`) | Merges the two into one anchor per project. |
 
 ### The scan
 

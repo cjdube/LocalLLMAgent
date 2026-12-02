@@ -130,7 +130,7 @@ _DESC_RE = re.compile(r"^[ \t]*description:[ \t]*(.*?)[ \t]*$", re.IGNORECASE | 
 # the page name and the directory name routinely disagree and no amount of slug
 # matching can bridge it: the page for the LocalLLMAgent checkout is `wren.md`,
 # and `sort-of-card-game` has to be told apart from `umbrella-card-game`. `path`
-# is what tasks/daily_synthesis.py joins on; `repo` is recorded for readers.
+# is what agent/tools/projects.py joins on; `repo` is recorded for readers.
 _PROJECT_RE = re.compile(r"^[ \t]*project:[ \t]*true[ \t]*$", re.IGNORECASE | re.MULTILINE)
 _REPO_RE = re.compile(r"^[ \t]*repo:[ \t]*(.*?)[ \t]*$", re.IGNORECASE | re.MULTILINE)
 _PATH_RE = re.compile(r"^[ \t]*path:[ \t]*(.*?)[ \t]*$", re.IGNORECASE | re.MULTILINE)
@@ -289,30 +289,13 @@ def _list_project_pages(vault: Path) -> list:
     return projects
 
 
-def _page_summaries(vault: Path) -> list:
-    """Every wiki page as {name, summary}, the summary being its own `**Summary**:`
-    line ("" if it somehow lacks one). Head-reads each page like _list_lenses, so
-    the whole vault costs one bounded read apiece."""
-    rows = []
-    for name in _list_wiki_pages(vault)["pages"]:
-        try:
-            head = (vault / "wiki" / name).read_text(encoding="utf-8")[:_HEAD_CHARS]
-        except OSError:
-            continue
-        match = _SUMMARY_RE.search(head)
-        rows.append({"name": name[:-3], "summary": match.group(1) if match else ""})
-    return rows
-
-
 def _page_texts(vault: Path) -> list:
     """Every wiki page as {name, summary, body}, reading each page WHOLE.
 
-    _page_summaries' bounded head-read says what a page is called and what it is
-    about. That is not enough to find a decision written in the middle of one:
+    A bounded head-read says what a page is called and what it is about. That
+    is not enough to find a decision written in the middle of one:
     searching names and summaries alone returned 0 of the 3 pages that discuss
-    Stripe and 0 of the 1 that discusses Kubernetes. Search gets its own reader
-    rather than widening the head-read, because page_summaries() feeds
-    daily_synthesis and the dashboard, neither of which wants whole bodies.
+    Stripe and 0 of the 1 that discusses Kubernetes.
 
     A plain re-read per search, with no index to keep in sync: the whole vault
     is 614 pages / 1.19MB and reads in 13ms.
@@ -544,22 +527,11 @@ def read_wiki_page(name: str, section: str | None = None) -> dict:
     return err or _read_wiki_page(vault, name.strip(), section)
 
 
-def page_summaries() -> dict:
-    """Every wiki page with its one-line summary. Not a registered tool — it exists
-    for tasks/daily_synthesis.py, which matches yesterday's activity against what a
-    page is about rather than what it's named (matching on the filename alone can
-    only ever find lexical identity)."""
-    vault, err = _require_vault()
-    return err or {"pages": _page_summaries(vault)}
-
-
 def list_project_pages() -> dict:
     """The vault's project pages — those marked `project: true`. Not a
-    registered tool: it exists for tasks/daily_synthesis.py, which merges a
-    project's wiki page (the decisions and rationale) with the same project's
-    scanned checkout (the current facts) into one anchor. Degrades to no
-    projects if the vault is missing, so a misconfigured WIKI_VAULT_PATH costs
-    the merge, not the run."""
+    registered tool: agent/tools/projects.py joins them to the scanned
+    checkouts. Degrades to no projects if the vault is missing, so a
+    misconfigured WIKI_VAULT_PATH costs the join, not the caller."""
     vault, err = _require_vault()
     if err:
         return {"projects": []}

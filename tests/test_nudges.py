@@ -227,12 +227,3 @@ def test_the_capped_result_fits_the_tool_result_cap(archive):
     result = nudges_mod.list_nudges(days=nudges_mod.MAX_DAYS)
     assert len(json.dumps(result)) < MAX_TOOL_RESULT_CHARS
 
-
-def test_daily_synthesis_opts_out_and_gets_every_row(archive):
-    # It reads `nudges` to suppress repeats; a capped list would let an old
-    # nudge be re-sent.
-    for i in range(nudges_mod.MAX_CHAT_ROWS + 10):
-        archive(i, f"nudge number {i}")
-
-    result = nudges_mod.list_nudges(days=nudges_mod.MAX_DAYS, max_rows=None)
-    assert len(result["nudges"]) == nudges_mod.MAX_CHAT_ROWS + 10

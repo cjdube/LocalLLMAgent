@@ -20,12 +20,13 @@ Each case declares:
 """
 
 import json
+from datetime import date
 
 from agent.tools.research import RESEARCH_SYSTEM_PROMPT
 from tasks.daily_synthesis import (
     JUDGE_SYSTEM_PROMPT,
     parse_verdict,
-    render_candidates,
+    render_candidate,
 )
 from tasks.opportunity_digest import (
     SCORING_SYSTEM_PROMPT,
@@ -81,24 +82,14 @@ and grep. It is built on top of Rust's regex engine, which uses finite automata
 to guarantee linear time searching.
 """
 
-_CANDIDATES = [
-    {"kind": "anchor", "overlap": ["mlx", "quantization"],
-     "signal": {"kind": "read", "text": "MLX quantization formats explained"},
-     "anchor": {"kind": "wiki page", "label": "Local model serving",
-                "summary": "Notes on running quantized models on Apple silicon, "
-                           "including MLX vs GGUF tradeoffs."}},
-    {"kind": "anchor", "overlap": ["flask", "blueprint"],
-     "signal": {"kind": "read", "text": "Structuring large Flask apps with blueprints"},
-     "anchor": {"kind": "project", "label": "LocalLLMAgent",
-                "summary": "Every feature API is a Flask blueprint."}},
-    {"kind": "cross", "overlap": ["sourdough"],
-     "signal": {"kind": "watched", "text": "Sourdough starter troubleshooting"},
-     "other": {"kind": "read", "text": "Why my sourdough starter won't rise"}},
-    {"kind": "anchor", "overlap": ["strava", "api"],
-     "signal": {"kind": "read", "text": "Strava API rate limits"},
-     "anchor": {"kind": "wiki page", "label": "Fitness data",
-                "summary": "Pulling activities from Strava's v3 API."}},
-]
+# One real pair from the 2026-12-02 dry run (scored 10/10/10 there).
+_PAIR = {
+    "lesson": {"project": "Townsight", "kind": "Accomplished",
+               "text": "Updated the newsletter sign-up success page to include email "
+                       "confirmation steps, a typo check, and spam instructions."},
+    "ticket": {"title": "Add check spam/trash notice to email login", "space": "PodiumBoard",
+               "description": "Sign-in links sometimes land in spam. Tell people where to look."},
+}
 
 _RESEARCH_INPUT = (
     "company: Northwind Analytics\n"
@@ -193,13 +184,13 @@ CASES = [
     },
     {
         "id": "daily_synthesis",
-        # One candidate per call, thinking OFF, as production does since
-        # 2026-11-12: a two-line SCORE/NUDGE template.
+        # One lesson -> ticket pair per call, thinking OFF, as production does:
+        # a two-line SCORE/NUDGE template.
         "task": "daily_synthesis",
         "system": JUDGE_SYSTEM_PROMPT,
-        "user": render_candidates(_CANDIDATES[:1]),
+        "user": render_candidate(_PAIR, date(2026, 11, 17)),
         "parse": lambda text: [v for v in [parse_verdict(text)] if v],
-        "golden": "SCORE: 8\nNUDGE: You read about MLX quantization — your 'Local model serving' note covers it.",
+        "golden": "SCORE: 9\nNUDGE: Townsight's sign-up page already has spam instructions — reuse them for PodiumBoard's login notice.",
         "expect_count": 1,
         "think": False,
     },
