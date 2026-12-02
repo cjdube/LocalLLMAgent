@@ -260,6 +260,24 @@ def test_the_exempt_list_only_names_keys_that_are_really_still_raw():
     )
 
 
+def test_every_row_still_has_a_reader():
+    # A row whose reader was deleted is an editable /settings field that does
+    # nothing. Plain text search, not _tree_reads: WREN_<TASK>_BACKEND keys are
+    # built with f-strings the AST walk cannot resolve.
+    sources = "\n".join(
+        path.read_text(encoding="utf-8")
+        for d in (*_WALKED_DIRS, "launchd")
+        for path in (ROOT / d).rglob("*")
+        if path.suffix in (".py", ".js", ".sh")
+        and path != ROOT / "agent" / "schema.py"
+    )
+    orphans = sorted(key for key in schema.keys() if key not in sources)
+    assert not orphans, (
+        "these keys have a /settings row but no code reads them, so an edit "
+        f"saves and changes nothing — delete the row: {orphans}"
+    )
+
+
 # --------------------------------------------------------------------------- #
 # Table invariants
 # --------------------------------------------------------------------------- #

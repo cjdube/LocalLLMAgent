@@ -634,19 +634,6 @@ SETTINGS: tuple[Setting, ...] = (
              "Code's own default.",
         default="", applies="next_run",
     ),
-    Setting(
-        key="WREN_CLAUDE_PROJECTS_ROOT", group="Projects and builds",
-        label="Claude transcripts dir",
-        help="Where Claude Code keeps its transcripts. There is no reason to "
-             "move this; it exists so the tests can point somewhere temporary.",
-        type="path", default="~/.claude/projects", applies="live",
-    ),
-    Setting(
-        key="WREN_CLAUDE_PLANS_ROOT", group="Projects and builds",
-        label="Claude plans dir",
-        help="Where Claude Code keeps its plan files. Same note as above.",
-        type="path", default="~/.claude/plans", applies="live",
-    ),
 
     # ----------------------------------------------------------------- Games
     Setting(
