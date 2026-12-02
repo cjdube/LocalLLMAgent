@@ -292,6 +292,7 @@ tool-result problem. Their limits bound the **input** they compact into a prompt
 | Task | Constants |
 |---|---|
 | `daily_synthesis` | `MAX_CANDIDATES` 10 (one ~0.7s judge call each — a bound on slot time, not on nudges), `MIN_NUDGE_SCORE` 7, `MAX_TICKET_CHARS` 600, `RECENT_NUDGE_DAYS` 7 |
+| `blog_spotter` | `WINDOW_DAYS` 7, `MIN_SCORE` 6, `MAX_IDEAS` 5 (a cap on what is pushed; every session in the window is judged, one ~1s call each), `DEDUPE_SIMILARITY` 0.85, `REPS` 3, `MAX_SESSION_CHARS` 2000 |
 | `opportunity_digest` | `MAX_SCORE_ITEMS` 40 (batch size — one model call per batch), `_SNIPPET_CHARS` 300, `_EDGAR_MAX_PAGES` 3, `_HN_MAX_PAGES` 3, `_EDGAR_DEFAULT_LOOKBACK_DAYS` 7 |
 | `project_scan` | `MAX_TOPICS` 15, `MAX_SUMMARY_CHARS` 300 |
 | `starred_blurbs` | `README_CHARS` 2000 |

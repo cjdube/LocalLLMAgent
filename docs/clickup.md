@@ -408,6 +408,11 @@ would be one call per item against a 100/minute budget to learn nothing extra.
 out only the Closed group, and PodiumBoard's "complete" is type `done`: without the
 second check, 49 finished items came back as open (2026-12-02).
 
+`space_tickets(space)` is its sibling for `tasks/blog_spotter.py`: every item in
+**one** Space, finished ones included, with status and description. Finished
+items count there because a post already written is as much "not a new idea" as
+one still queued.
+
 ## Closed Tasks live in ScribeJay now
 
 `closed_tasks(day)` — what reached a Done status on a given local day — was

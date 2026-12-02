@@ -42,7 +42,7 @@ YouTube sources, the wiki/project/company anchors, the "echo" kind and the
    whose status is not of type `closed` or `done` (PodiumBoard's "complete" is
    `done`; without that check 49 finished items came back as open). The **Blog**
    Space is skipped (`SKIP_SPACES`): its tickets are post ideas *about* the work, not
-   problems a lesson solves. Blog-post ideas are a separate nudge kind, designed apart.
+   problems a lesson solves. Blog-post ideas are a separate nudge kind: [blog-spotter.md](blog-spotter.md).
    A ticket nudged in the last `RECENT_NUDGE_DAYS` (7) days is skipped, read from
    the nudge store by exact title.
 3. **Match by meaning.** Both sides are embedded with `nomic-embed-text` on the same

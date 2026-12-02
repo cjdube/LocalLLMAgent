@@ -1126,6 +1126,32 @@ def test_open_tickets_reports_a_failure_instead_of_looking_empty(stub, monkeypat
     assert "error" in clickup.open_tickets()
 
 
+# ---- space_tickets: the Blog list tasks/blog_spotter.py checks ideas against ----
+
+
+def test_space_tickets_reads_one_space_with_finished_items(stub):
+    """A post already written is as much "not new" as one still queued."""
+    _set_tasks(stub, [_task("Two sites moved", status="to do", space="90147349460",
+                            description="Lesson: price the risk."),
+                      _task("Managing context window", status="complete", space="90147349460")])
+    assert clickup.space_tickets("Blog")["items"] == [
+        {"title": "Two sites moved", "status": "to do", "description": "Lesson: price the risk."},
+        {"title": "Managing context window", "status": "complete", "description": ""},
+    ]
+    [params] = [p for path, p in stub.calls if path.endswith("/task")]
+    assert params["space_ids[]"] == ["90147349460"] and params["include_closed"] == "true"
+
+
+def test_space_tickets_reports_an_unknown_space(stub):
+    assert "no space named 'Nope'" in clickup.space_tickets("Nope")["error"]
+
+
+def test_space_tickets_reports_a_failure_instead_of_looking_empty(stub, monkeypatch):
+    monkeypatch.setattr(clickup, "_get", lambda *a, **k: (_ for _ in ()).throw(
+        requests.HTTPError("500 Server Error")))
+    assert "error" in clickup.space_tickets("Blog")
+
+
 def test_open_tickets_is_not_offered_to_the_model():
     names = {s["function"]["name"] for s in clickup.CLICKUP_TOOL_SCHEMAS}
     assert "open_tickets" not in names

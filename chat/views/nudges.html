@@ -57,6 +57,7 @@
   .badge { display: inline-flex; align-items: center; font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 20px; white-space: nowrap; background: #f2f4f7; color: #667085; }
   .badge.wiki { background: #ecfdf3; color: #067647; }
   .badge.ticket { background: #eff8ff; color: #175cd3; }
+  .badge.blog { background: #fdf2fa; color: #c11574; }
 
   .actions { display: flex; gap: 8px; margin-left: auto; }
   button { font-size: 13px; padding: 7px 14px; border-radius: 8px; border: 1px solid #d0d5dd; background: #ffffff; color: #344054; cursor: pointer; white-space: nowrap; }
@@ -113,7 +114,7 @@ function link(text, url) {
   return a;
 }
 
-const ACTION_LABELS = { wiki: "Save to wiki", ticket: "Add to ticket" };
+const ACTION_LABELS = { wiki: "Save to wiki", ticket: "Add to ticket", blog: "File as post idea" };
 
 function itemRow(n, state) {
   const row = el("div", "item");

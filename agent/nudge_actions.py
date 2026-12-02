@@ -1,4 +1,4 @@
-"""The one-tap actions on a daily-synthesis nudge.
+"""The one-tap actions on a daily-synthesis or blog-spotter nudge.
 
 tasks/daily_synthesis.py pushes every "a lesson from project A fits a ticket
 in project B" nudge that scores MIN_NUDGE_SCORE or more each morning (no fixed
@@ -9,6 +9,11 @@ Python, with no model call:
   *facts*: the lesson word for word, the project it came from, and its day.
   Not the model's line: the comment is a record on the ticket, and a model's
   paraphrase is not something to file there.
+- **blog** — a new ticket in the ClickUp Blog Space (tasks/blog_spotter.py), at
+  that Space's opening status: the post idea's lesson as the title, and the
+  session's own Learned lines, its project and day, and the spotter's reason as
+  the description. Craig runs the blog from ClickUp; these nudges are only
+  top-of-funnel ideas, and a tap is how one becomes a ticket.
 
 The tap is the approval — the user read the nudge and chose it — so there is no
 second confirmation. Rows from before 2026-12-02 may carry the retired "wiki"
@@ -32,7 +37,7 @@ from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from agent import config
 from agent.store import atomic_write_json, load_json, locked
-from agent.tools.clickup import comment_on_clickup_task
+from agent.tools.clickup import add_clickup_task, comment_on_clickup_task
 
 _ROOT = Path(__file__).resolve().parent.parent
 _STORE_PATH = _ROOT / "config" / "nudge_actions.json"
@@ -43,7 +48,10 @@ _TOKEN_MAX_AGE_S = 7 * 86400
 _TOKEN_SALT = "nudge-act"
 
 # The button's label in the push.
-LABELS = {"ticket": "ticket"}
+LABELS = {"ticket": "ticket", "blog": "post idea"}
+
+# Where a blog tap files its ticket. The Space has one List, so none is named.
+BLOG_SPACE = "Blog"
 
 # ntfy accepts at most three action buttons on one push.
 _MAX_BUTTONS = 3
@@ -58,37 +66,59 @@ def _prune(data: dict) -> None:
     data["nudges"] = [n for n in data["nudges"] if n.get("created", "") >= cutoff]
 
 
+def _store(rows: list) -> list:
+    """Append finished rows (id, created and the open stamps added here)."""
+    with locked(_STORE_PATH):
+        data = _load()
+        _prune(data)
+        for row in rows:
+            row.update(id=secrets.token_urlsafe(8),
+                       created=datetime.now().isoformat(timespec="seconds"),
+                       done=None, dismissed=None, result=None)
+            data["nudges"].append(row)
+        atomic_write_json(_STORE_PATH, data)
+    return rows
+
+
 def record(day, tagged: list) -> list:
     """Store each (text, pair) nudge; return one row per nudge, same order.
     `pair` is a tasks/daily_synthesis.py candidate: a lesson and a ticket."""
     rows = []
-    with locked(_STORE_PATH):
-        data = _load()
-        _prune(data)
-        for text, pair in tagged:
-            lesson, ticket = pair["lesson"], pair["ticket"]
-            row = {
-                "id": secrets.token_urlsafe(8),
-                "day": f"{day:%Y-%m-%d}",
-                "text": text,
-                "action": "ticket",
-                "target": ticket["title"],
-                "target_kind": f"open ticket in {ticket['space']}",
-                "evidence": [{"kind": f"{lesson['kind'].lower()} in {lesson['project']}",
-                              "text": lesson["text"], "urls": []}],
-                # Cosine similarity of the two embeddings: what made the candidate.
-                "match_score": round(pair.get("similarity", 0), 3),
-                # The judge's 0-10 quality score (tasks/daily_synthesis.py:judge).
-                "score": pair.get("judge_score"),
-                "created": datetime.now().isoformat(timespec="seconds"),
-                "done": None,
-                "dismissed": None,
-                "result": None,
-            }
-            data["nudges"].append(row)
-            rows.append(row)
-        atomic_write_json(_STORE_PATH, data)
-    return rows
+    for text, pair in tagged:
+        lesson, ticket = pair["lesson"], pair["ticket"]
+        rows.append({
+            "day": f"{day:%Y-%m-%d}",
+            "text": text,
+            "action": "ticket",
+            "target": ticket["title"],
+            "target_kind": f"open ticket in {ticket['space']}",
+            "evidence": [{"kind": f"{lesson['kind'].lower()} in {lesson['project']}",
+                          "text": lesson["text"], "urls": []}],
+            # Cosine similarity of the two embeddings: what made the candidate.
+            "match_score": round(pair.get("similarity", 0), 3),
+            # The judge's 0-10 quality score (tasks/daily_synthesis.py:judge).
+            "score": pair.get("judge_score"),
+        })
+    return _store(rows)
+
+
+def record_blog(ideas: list) -> list:
+    """Store each tasks/blog_spotter.py idea (text, session, lesson, why, score);
+    return one row per idea, same order. `source` names the session, so a re-run
+    over the same week can skip what it already suggested."""
+    return _store([{
+        "day": idea["session"]["day"],
+        "text": idea["text"],
+        "action": "blog",
+        "target": idea["lesson"],
+        "target_kind": f"new post idea for the {BLOG_SPACE} Space",
+        "evidence": [{"kind": f"learned in {idea['session']['project']}", "text": line, "urls": []}
+                     for line in idea["session"]["learned"]],
+        "why": idea["why"],
+        "source": idea["session"]["key"],
+        "match_score": None,
+        "score": idea["score"],
+    } for idea in ideas])
 
 
 def _serializer() -> URLSafeTimedSerializer:
@@ -128,10 +158,22 @@ def buttons(rows: list) -> list | None:
 
 def _do(row: dict) -> dict:
     """The ticket comment. Facts only: the lesson, where, and when."""
+    if row["action"] == "blog":
+        return _file_post_idea(row)
     facts = "\n".join(f"- {e['kind']}: {e['text']}" for e in row["evidence"])
     comment = (f"A lesson from other work on {row['day']} that may help here "
                f"(from Wren's daily synthesis):\n{facts}")
     return comment_on_clickup_task(row["target"], comment)
+
+
+def _file_post_idea(row: dict) -> dict:
+    """The Blog ticket. The title is the spotter's lesson line; the facts are the
+    session's own Learned lines, so the ticket says what really happened."""
+    facts = "\n".join(f"- {e['text']}" for e in row["evidence"])
+    description = (f"A post idea from Wren's blog spotter, from the {row['source']} session.\n\n"
+                   f"Why it may be a good post: {row['why']}\n\n"
+                   f"What the session learned:\n{facts}")
+    return add_clickup_task(row["target"], BLOG_SPACE, description=description)
 
 
 def perform(nudge_id: str) -> dict:
@@ -145,7 +187,7 @@ def perform(nudge_id: str) -> dict:
             return {"error": "that nudge has expired"}
         if row["done"]:
             return {"already": True, "row": row}
-        if row["action"] != "ticket":
+        if row["action"] not in LABELS:
             # A retired kind (wiki, or a company with none) from before 2026-12-02.
             return {"error": "this kind of nudge is retired", "row": row}
         # Under the lock on purpose: a double tap must not write two notes.
@@ -174,10 +216,12 @@ def dismiss(nudge_id: str) -> dict:
 
 
 def recent_targets(days: int) -> set:
-    """Ticket titles nudged in the last `days` days, for the repeat filter."""
+    """Ticket titles nudged in the last `days` days, for the repeat filter.
+    Ticket nudges only: a blog row's target is a post idea, not a ticket."""
     cutoff = (datetime.now() - timedelta(days=days)).isoformat()
     return {n["target"] for n in _load()["nudges"]
-            if n.get("target") and n.get("created", "") >= cutoff}
+            if n.get("action") == "ticket" and n.get("target")
+            and n.get("created", "") >= cutoff}
 
 
 def all_rows() -> list:

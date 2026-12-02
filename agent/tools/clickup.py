@@ -845,6 +845,30 @@ def open_tickets(api_key: str = None) -> dict:
     return {"items": items}
 
 
+def space_tickets(space: str, api_key: str = None) -> dict:
+    """Every item in one Space, finished ones included, as {title, status,
+    description}, for tasks/blog_spotter.py. A library function like
+    open_tickets. Finished items count because a post he already wrote is as
+    much "not a new idea" as one still in the queue."""
+    token, err = _client(api_key)
+    if err:
+        return err
+    try:
+        team_id = _team_id(token)
+        chosen = _resolve_space(_spaces(token, team_id), space)[0]
+        tasks = _fetch_tasks(token, team_id, [chosen["id"]], include_done=True)
+    except _ClickUpError as e:
+        return {"error": str(e)}
+    except Exception as e:
+        return http_error(e)
+    return {"items": [{
+        "title": t.get("name", "(no title)"),
+        "status": (t.get("status") or {}).get("status", ""),
+        "description": (t.get("text_content") or t.get("description")
+                        or "").strip()[:_MAX_DESCRIPTION_CHARS],
+    } for t in tasks]}
+
+
 def tagged_clickup_tasks(tags: list, api_key: str = None) -> dict:
     """Tasks currently carrying any of `tags`. A **library function, not a chat
     tool** — no TOOL_SCHEMA, because the only caller is tasks/clickup_watcher.py

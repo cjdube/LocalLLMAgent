@@ -794,6 +794,9 @@ ROUTINE_USES = {
     # tickets in other projects; "nudges" = the archive it writes; gmail =
     # notify's email fallback when the push fails.
     "daily_synthesis": ["wiki", "clickup", "nudges", "gmail", "ntfy"],
+    # A week of the same AI-chat log, judged for post ideas; clickup = the Blog
+    # tickets it checks against; nudges = the store its rows go to.
+    "blog_spotter": ["wiki", "clickup", "nudges", "gmail", "ntfy"],
     "scribejay-ai_chat_learnings": ["gmail", "ntfy"],  # source is local chat files; gmail = persist_or_email fallback
     "opportunity_digest": ["opportunities", "gmail", "ntfy"],
     "starred_blurbs": ["github", "ntfy"],

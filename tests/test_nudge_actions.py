@@ -141,3 +141,46 @@ def test_old_rows_are_pruned_on_write():
 def test_a_week_old_row_outlives_its_button_token():
     """The page is the way in after the phone's button expires."""
     assert na.RETENTION_DAYS * 86400 > na._TOKEN_MAX_AGE_S
+
+
+# ---- blog: a post idea from tasks/blog_spotter.py, filed as a Blog ticket ----
+
+
+def _idea(lesson="Check what the old host does first.", why="A $599 surprise."):
+    return {"text": "Post idea: ...", "lesson": lesson, "why": why, "score": 7,
+            "session": {"key": "2026-11-07 PodiumBoardSite 6:25 AM", "project": "PodiumBoardSite",
+                        "day": "2026-11-07", "learned": ["SOC 2 costs $599/month.", "Free tools skip review."]}}
+
+
+def test_record_blog_stores_the_session_facts_and_its_source():
+    [row] = na.record_blog([_idea()])
+    assert row["action"] == "blog" and row["day"] == "2026-11-07"
+    assert row["target"] == "Check what the old host does first."
+    assert row["source"] == "2026-11-07 PodiumBoardSite 6:25 AM" and row["score"] == 7
+    assert [e["text"] for e in row["evidence"]] == ["SOC 2 costs $599/month.", "Free tools skip review."]
+    assert row["done"] is None and row["dismissed"] is None and row["id"]
+
+
+def test_a_blog_button_is_labelled_post_idea():
+    rows = na.record_blog([_idea()])
+    assert [a["label"] for a in na.buttons(rows)] == ["1 → post idea"]
+
+
+def test_the_blog_tap_files_a_blog_ticket_with_the_sessions_own_lines(monkeypatch):
+    calls = []
+    monkeypatch.setattr(na, "add_clickup_task", lambda title, space, description=None:
+                        calls.append((title, space, description)) or {"created": True, "url": "u"})
+    [row] = na.record_blog([_idea()])
+    assert na.perform(row["id"])["done"]
+    [(title, space, description)] = calls
+    assert title == "Check what the old host does first." and space == "Blog"
+    assert "2026-11-07 PodiumBoardSite 6:25 AM" in description
+    assert "Why it may be a good post: A $599 surprise." in description
+    assert "- SOC 2 costs $599/month.\n- Free tools skip review." in description
+    assert na._load()["nudges"][0]["result"]["url"] == "u"
+
+
+def test_a_blog_row_is_not_a_recent_ticket_target():
+    """recent_targets feeds daily_synthesis's ticket repeat filter only."""
+    na.record_blog([_idea()])
+    assert na.recent_targets(7) == set()
