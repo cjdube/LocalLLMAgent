@@ -173,7 +173,7 @@ the true total, so a capped list never reads as the whole backlog.
 Three, all in `WRITE_TOOLS`, so each one pauses for a tap on the phone before it
 runs. Nothing below happens without that tap.
 
-### `add_clickup_task(title, space, list_name, description, tags, priority, fields)`
+### `add_clickup_task(title, space, list_name, description, tags, priority)`
 
 `space` is **required**. There is no safe default, and a Task filed in the wrong
 Space is worse than a question — it is invisible exactly where the user goes
@@ -198,13 +198,6 @@ with its own `>` showing — which is what `/clickup-ticket` produced until this
 was fixed. `markdown_content` is the same field parsed as Markdown, and plain
 prose parses to itself, so no caller loses anything. ClickUp ignores
 `description` outright when both are sent, so only one is ever sent.
-
-**Custom fields: `fields`, CLI only.** `--field "Name=Value"` (repeatable) on
-`add`. Field and option names match by `_slug`, so case and punctuation do not
-matter. Drop-down, date (`YYYY-MM-DD`, sent as local midnight) and text-like
-fields are supported. An unknown field, option or type is refused, with the real
-names listed, before the Task is created. `fields` is not in the model's
-`TOOL_SCHEMA`.
 
 ### `move_clickup_task(title, status)`
 
@@ -481,16 +474,14 @@ and says how much it left out.
   every five minutes and no model time at all.
 - **No webhooks.** They need a public HTTPS endpoint; Wren binds `127.0.0.1`
   behind `tailscale serve`.
-- **No ClickUp MCP server.** It is OAuth-only and capped at 50 calls per 24
-  hours on the free plan without their AI add-on. The plain REST v2 API with a
-  personal token is 100 requests per *minute*. Same lesson as the Composio →
-  Strava-direct move.
-- **Custom fields are CLI-only.** `add --field "Name=Value"` sets them (see
-  `add_clickup_task` above), for `/clickup-ticket` blog mode. They are not in the
-  model's schema: tags and the built-in priority field carry Wren's labelling.
-  The workspace is on the paid Core plan (unlimited custom fields), so the free
-  plan's monthly field-use cap no longer applies. (Priority is inverted in the
-  API: 1 = Urgent, 4 = Low.)
+- **Wren uses no ClickUp MCP server.** Wren's tools and tasks call the REST v2
+  API with a personal token (100 requests a minute) and need no OAuth sign-in.
+  The `/clickup-ticket` skill runs in Claude Code, not in Wren, and uses
+  ClickUp's MCP server.
+- **No custom fields.** Tags and the built-in priority field carry Wren's
+  labelling. A CLI-only `add --field` existed for a day (`6873057`) and was
+  removed when its only caller, `/clickup-ticket` blog mode, moved to the MCP
+  server; `git revert` of the removal brings it back.
 
 ## Settled before the writes were built
 
