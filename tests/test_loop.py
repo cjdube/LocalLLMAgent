@@ -1683,3 +1683,26 @@ def test_recording_never_breaks_a_turn(monkeypatch):
     monkeypatch.setenv("WREN_LLM_BACKEND", "ollama")
     message = _one_ollama_call(monkeypatch)   # real record_usage, tmp_path ledger
     assert message["content"] == "hi"
+
+
+def test_a_cloud_call_is_refused_once_the_daily_cap_is_spent(monkeypatch, ledger):
+    """No cloud call goes out past the cap, and the refusal names the setting so
+    the user knows what to raise. A local call is never capped."""
+    monkeypatch.setenv("WREN_CLOUD_DAILY_USD_CAP", "5")
+    monkeypatch.setattr(loop, "cloud_spent_today", lambda: 5.0)
+    _patch_gemini(monkeypatch, [[_FakeChunk(parts=[_FakePart(text="cloud")])]])
+
+    with pytest.raises(RuntimeError, match="WREN_CLOUD_DAILY_USD_CAP"):
+        loop._llm_chat([{"role": "user", "content": "hi"}], backend="gemini")
+    assert ledger == []  # nothing was sent, so nothing is recorded
+
+    monkeypatch.setenv("WREN_LLM_BACKEND", "ollama")
+    assert _one_ollama_call(monkeypatch)["content"] == "hi"
+
+
+def test_a_cloud_call_under_the_cap_goes_out(monkeypatch, ledger):
+    monkeypatch.setenv("WREN_CLOUD_DAILY_USD_CAP", "5")
+    monkeypatch.setattr(loop, "cloud_spent_today", lambda: 4.99)
+    _patch_gemini(monkeypatch, [[_FakeChunk(parts=[_FakePart(text="cloud")])]])
+    assert loop._llm_chat([{"role": "user", "content": "hi"}],
+                          backend="gemini")["content"] == "cloud"

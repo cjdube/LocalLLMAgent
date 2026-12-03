@@ -31,6 +31,10 @@
   .page-head img.mark { height: 26px; width: 26px; border-radius: 7px; display: block; }
   .page-head h2 { font-size: 20px; margin: 0; font-weight: 600; }
   .page-head .spacer { flex: 1; }
+  .page-head .logout {
+    font: inherit; font-size: 13px; padding: 6px 12px; cursor: pointer;
+    background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; color: #1f2328;
+  }
 
   .card {
     background: #fff; border: 1px solid #e5e7eb; border-radius: 12px;
@@ -186,6 +190,9 @@
       <img class="mark" src="/static/favicon.svg" alt="">
       <h2>Settings</h2>
       <span class="spacer"></span>
+      <form method="post" action="/logout">
+        <button type="submit" class="logout" title="Sign this device out. To sign every device out, change the login token.">Log out</button>
+      </form>
     </div>
 
     <div id="settingsBanners"></div>

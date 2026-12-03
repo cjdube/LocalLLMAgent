@@ -21,6 +21,7 @@ os.environ.setdefault("FLASK_SECRET_KEY", "test-secret")
 import pytest
 
 from agent import config, prefs, schema
+from chat.auth import _TOKEN_TAG
 from chat import server as srv
 
 
@@ -53,6 +54,7 @@ def client(store):
     with srv.app.test_client() as c:
         with c.session_transaction() as sess:
             sess["authenticated"] = True
+            sess["tok"] = _TOKEN_TAG
             sess["sid"] = "test-sid"
         yield c
 

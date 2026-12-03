@@ -191,6 +191,14 @@ SETTINGS: tuple[Setting, ...] = (
         type="int", default="8192", minimum=256, maximum=65536, applies="live",
     ),
     Setting(
+        key="WREN_CLOUD_DAILY_USD_CAP", group="Model",
+        label="Cloud daily spend cap (USD)",
+        help="Once the cloud model has spent this much today, by the usage "
+             "ledger's estimate, every cloud call is refused until midnight. "
+             "Local calls are never capped.",
+        type="int", default="5", minimum=1, maximum=1000, applies="live",
+    ),
+    Setting(
         key="WREN_GEMINI_THINKING_LEVEL", group="Model",
         label="Cloud thinking level",
         help="A hint, not a cap. Not portable: 2.5 models reject any level. "

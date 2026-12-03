@@ -54,8 +54,9 @@ from agent.tools import background
 from agent.tools.notify import notify
 from agent.tools.skills import render_skills_index
 from agent.tools.wiki import render_lenses_index
-from chat.auth import _authenticated
+from chat.auth import _authenticated, sign_in
 from chat.login_throttle import LoginThrottle
+from chat.routes_auth import auth_bp
 from chat.routes_dashboard import dashboard_bp
 from chat.routes_games import games_bp
 from chat.routes_imports import imports_bp
@@ -119,6 +120,24 @@ if not WREN_CHAT_TOKEN or not FLASK_SECRET_KEY:
 
 logger = setup_logger("wren")
 logger.setLevel(logging.INFO)
+
+_TOKEN_IN_URL = re.compile(r"(token=)[^&\s\"]+")
+
+
+class _RedactTokens(logging.Filter):
+    """The phone's approve and nudge buttons carry a signed key in the query
+    string, and werkzeug's access log would write it into a world-readable
+    log file. Keep the line, drop the key."""
+
+    def filter(self, record):
+        record.msg = _TOKEN_IN_URL.sub(r"\1REDACTED", str(record.msg))
+        if record.args:
+            record.args = tuple(_TOKEN_IN_URL.sub(r"\1REDACTED", a) if isinstance(a, str) else a
+                                for a in record.args)
+        return True
+
+
+logging.getLogger("werkzeug").addFilter(_RedactTokens())
 
 # Surfaced twice, and this is the half that reaches /logs and the log inspector.
 # The other half is the banner GET /api/settings returns. A key still assigned
@@ -235,6 +254,7 @@ app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 # chat/routes_logs.py, chat/routes_starred.py, chat/routes_wiki.py,
 # chat/routes_settings.py, chat/routes_nudges.py); the conversation engine and
 # auth stay here.
+app.register_blueprint(auth_bp)
 app.register_blueprint(dashboard_bp)
 app.register_blueprint(opportunities_bp)
 app.register_blueprint(games_bp)
@@ -397,10 +417,17 @@ def _client_ip() -> str:
     honored only when the peer IS loopback — a direct (non-proxied) client
     could otherwise rotate a spoofed XFF value per attempt and dodge the
     lockout entirely. The LAST entry is used because that's the hop appended
-    by the nearest (trusted) proxy; earlier entries are client-supplied."""
+    by the nearest (trusted) proxy; earlier entries are client-supplied.
+
+    Tailscale-User-Login comes first when present: `tailscale serve` sets it
+    to the tailnet user and drops any client-supplied copy, so another user's
+    wrong guesses lock out that user, never the owner."""
     remote = request.remote_addr or "unknown"
     if remote not in ("127.0.0.1", "::1"):
         return remote
+    ts_user = request.headers.get("Tailscale-User-Login", "").strip()
+    if ts_user:
+        return f"ts:{ts_user}"
     forwarded = request.headers.get("X-Forwarded-For", "")
     if forwarded:
         return forwarded.split(",")[-1].strip()
@@ -931,8 +958,7 @@ def login():
     token = request.form.get("token", "")
     if hmac.compare_digest(token, WREN_CHAT_TOKEN):
         login_throttle.record_success(client)
-        session.permanent = True
-        session["authenticated"] = True
+        sign_in()
         _session_id()
         return index()
     login_throttle.record_failure(client)

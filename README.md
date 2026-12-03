@@ -474,7 +474,9 @@ server.
   unsupported schemes remain literal text.
 - **Auth:** a shared token (`WREN_CHAT_TOKEN` in `config/.env`) gates
   `POST /login`, checked with a constant-time comparison; a signed session
-  cookie (`FLASK_SECRET_KEY`) remembers you for 30 days after that. This is
+  cookie (`FLASK_SECRET_KEY`) remembers you for 30 days after that. **Log out**
+  on `/settings` signs out this device; changing the token signs out every
+  device (the fix for a lost phone). This is
   defense-in-depth — the real security boundary is that the server is only
   reachable over Tailscale (below), never the open internet.
 - **Transport:** `tailscale serve` terminates HTTPS for the tailnet hostname

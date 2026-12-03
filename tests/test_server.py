@@ -24,6 +24,7 @@ import pytest
 
 from agent import toolset
 from agent.tools import memory
+from chat.auth import _TOKEN_TAG
 from chat import server as srv
 
 # Captured at import, before the autouse research_spy fixture replaces it, so
@@ -90,6 +91,7 @@ def auth_client(client):
     can read/seed chat.server.conversations[SID] directly."""
     with client.session_transaction() as sess:
         sess["authenticated"] = True
+        sess["tok"] = _TOKEN_TAG
         sess["sid"] = "test-sid"
     return client
 
@@ -114,6 +116,7 @@ _AUTH_EXEMPT = {
     "static",      # static assets, no user data
     "bg_resolve",  # token-authenticated instead; see docs/security-model.md
     "nudges.nudge_act",  # same: a synthesis nudge's ntfy button
+    "auth.logout",  # only clears the caller's own cookie; nothing to protect
 }
 # Page routes render the login form (200) rather than a JSON 401 — a browser
 # navigation showing raw JSON is worse than showing the form.
@@ -2127,3 +2130,71 @@ def test_research_threads_run_one_at_a_time(monkeypatch):
     # Released on the way out, or the second tap would hang forever.
     assert ro._RESEARCH_SLOT.acquire(blocking=False)
     ro._RESEARCH_SLOT.release()
+
+
+def test_access_log_drops_the_key_from_a_signed_link():
+    """werkzeug logs the request line with its query string; the signed key in
+    an approve or nudge button must not land in the log file."""
+    record = logging.LogRecord(
+        "werkzeug", logging.INFO, __file__, 0, '%s - - [%s] "%s" %s %s',
+        ("127.0.0.1", "now", "POST /api/bg/resolve?token=eyJqb2Ii.abc&x=1 HTTP/1.1", "200", "-"),
+        None)
+    for f in logging.getLogger("werkzeug").filters:
+        f.filter(record)
+    line = record.getMessage()
+    assert "eyJqb2Ii" not in line
+    assert "token=REDACTED&x=1" in line
+
+
+def test_logout_ends_the_session(client):
+    client.post("/login", data={"token": srv.WREN_CHAT_TOKEN},
+                headers={"X-Forwarded-For": "203.0.113.40"})
+    assert b"Access token" not in client.get("/").data
+
+    resp = client.post("/logout")
+    assert resp.status_code == 302
+    assert b"Access token" in client.get("/").data
+
+
+def test_logout_is_post_only(client):
+    assert client.get("/logout").status_code == 405
+
+
+def test_a_session_from_an_older_token_is_signed_out(client):
+    """Changing WREN_CHAT_TOKEN is how a lost phone is cut off: a cookie that
+    carries the old token's tag must stop working, however valid its signature.
+    A cookie from before the tag existed is in the same position."""
+    with client.session_transaction() as sess:
+        sess["authenticated"] = True
+        sess["tok"] = "0" * 16
+    assert client.get("/api/settings").status_code == 401
+
+    with client.session_transaction() as sess:
+        sess.pop("tok")
+    assert client.get("/api/settings").status_code == 401
+
+
+def test_login_throttle_keys_a_tailnet_user_by_login(client):
+    """Behind `tailscale serve`, one user's wrong guesses must not lock out a
+    different user even if both arrive with no usable X-Forwarded-For."""
+    guest = {"Tailscale-User-Login": "guest@example.com"}
+    for _ in range(srv.LoginThrottle.MAX_FAILURES):
+        client.post("/login", data={"token": "wrong"}, headers=guest)
+    assert client.post("/login", data={"token": "wrong"}, headers=guest).status_code == 429
+
+    owner = {"Tailscale-User-Login": "owner@example.com"}
+    assert client.post("/login", data={"token": "wrong"}, headers=owner).status_code == 401
+
+
+def test_tailscale_user_header_is_ignored_from_a_direct_client(client):
+    """Only the loopback proxy may name the user; a direct client could
+    otherwise rotate the header to dodge the lockout."""
+    direct = {"REMOTE_ADDR": "198.51.100.9"}
+    for i in range(srv.LoginThrottle.MAX_FAILURES):
+        client.post("/login", data={"token": "wrong"},
+                    headers={"Tailscale-User-Login": f"u{i}@example.com"},
+                    environ_base=direct)
+    resp = client.post("/login", data={"token": "wrong"},
+                       headers={"Tailscale-User-Login": "fresh@example.com"},
+                       environ_base=direct)
+    assert resp.status_code == 429

@@ -12,6 +12,7 @@ os.environ.setdefault("FLASK_SECRET_KEY", "test-secret")
 import pytest
 
 from agent import nudge_actions as na
+from chat.auth import _TOKEN_TAG
 from chat import routes_nudges as rn
 from chat import server as srv
 
@@ -66,6 +67,7 @@ def test_failed_action_says_so(client, pushes, monkeypatch):
 def auth_client(client):
     with client.session_transaction() as sess:
         sess["authenticated"] = True
+        sess["tok"] = _TOKEN_TAG
     return client
 
 

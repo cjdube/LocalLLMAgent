@@ -147,6 +147,31 @@ def _prune_if_large(path: Path) -> None:
         raise
 
 
+def cloud_spent_today() -> float:
+    """USD the cloud chat backend has spent today, from this ledger.
+
+    Local calls cost nothing and Claude Code builds are billed on their own
+    account, so only rows from other backends count. Unpriced rows (cost_usd
+    None) add nothing — shortcut: a model missing from _PRICES is uncapped,
+    add it to the table when you switch models. Reads the whole file, which is
+    fine for a check made only before a cloud call."""
+    if not LEDGER_PATH.exists():
+        return 0.0
+    today = datetime.now().date().isoformat()
+    total = 0.0
+    with LEDGER_PATH.open("r", encoding="utf-8") as fh:
+        for line in fh:
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if (str(row.get("ts", "")).startswith(today)
+                    and row.get("backend") not in ("ollama", "anthropic")
+                    and isinstance(row.get("cost_usd"), (int, float))):
+                total += row["cost_usd"]
+    return total
+
+
 def record(
     agent: str,
     task: str,

@@ -18,6 +18,7 @@ os.environ.setdefault("FLASK_SECRET_KEY", "test-secret")
 import pytest
 import requests
 
+from chat.auth import _TOKEN_TAG
 from chat import routes_games
 from chat import server as srv
 
@@ -33,6 +34,7 @@ def client():
 def auth_client(client):
     with client.session_transaction() as sess:
         sess["authenticated"] = True
+        sess["tok"] = _TOKEN_TAG
         sess["sid"] = "test-sid"
     return client
 

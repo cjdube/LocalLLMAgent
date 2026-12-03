@@ -212,3 +212,23 @@ def test_a_crash_mid_prune_keeps_the_ledger_and_drops_the_temp_file(monkeypatch)
     models = [r.get("model") for r in rows()]
     assert models == ["new", "crashed-during"], "the ledger lost rows"
     assert _tmp_leftovers() == [], "a failed prune left a temp file behind"
+
+
+# --- cloud_spent_today ----------------------------------------------------
+
+def test_cloud_spend_today_sums_only_todays_cloud_rows():
+    """Local calls are free and the Claude Code builds are billed elsewhere, so
+    only the cloud chat backend counts toward the daily cap. Yesterday's rows
+    never do."""
+    ul.record("wren", "chat", "gemini", "gemini-3.8-flash", cost_usd=1.25)
+    ul.record("wren", "chat", "gemini", "gemini-3.8-flash", cost_usd=0.50)
+    ul.record("wren", "chat", "ollama", "gemma4", cost_usd=0.0)
+    ul.record("wren", "build_worker", "anthropic", "claude", cost_usd=9.0)
+    with ul.LEDGER_PATH.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"ts": "2000-01-01T12:00:00", "backend": "gemini",
+                             "cost_usd": 99.0}) + "\n")
+    assert ul.cloud_spent_today() == pytest.approx(1.75)
+
+
+def test_cloud_spend_today_is_zero_with_no_ledger():
+    assert ul.cloud_spent_today() == 0.0

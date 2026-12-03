@@ -17,7 +17,14 @@ brute-force infeasible, but `/login` also applies a per-client failed-attempt
 throttle (`LoginThrottle` in `chat/login_throttle.py`) as defense-in-depth — a
 handful of wrong guesses trigger a short, backing-off lockout. The tuning stays
 lenient enough that a legitimate mistyped token doesn't durably lock the single
-user out.
+user out. Behind `tailscale serve` the throttle keys on the `Tailscale-User-Login`
+header (set by the proxy, trusted only from loopback), so another tailnet user's
+wrong guesses lock out that user, not the owner.
+
+A session cookie carries a short hash of the token it was opened with
+(`chat/auth.py`). Changing `WREN_CHAT_TOKEN` and restarting therefore signs every
+device out — the way to cut off a lost phone. **Log out** on `/settings`
+(`POST /logout`) signs out just the device you are on.
 
 Every response carries hardening headers — `Content-Security-Policy`,
 `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
@@ -38,7 +45,8 @@ even a leaked token has a bounded blast radius. Single-use falls out of the job
 state machine rather than a token store: `resolve_job` only acts on an
 `awaiting_approval` job, so a replay finds nothing to do. Every hit is logged.
 It's POST-only: a mutating GET invites prefetchers and leaves the token in more
-access logs than it needs to.
+access logs than it needs to. The access log that does see it is filtered
+(`_RedactTokens` in `chat/server.py`), so `token=` is written as `REDACTED`.
 
 `POST /api/nudges/act` (`chat/routes_nudges.py`) is exempt for the same reason:
 it backs the numbered buttons on a daily-synthesis nudge. Its token names one
@@ -192,6 +200,10 @@ conversation history to the provider**. `bg_worker` is the sharpest case, since
 it ingests untrusted web content *and* runs unattended — pointing it at a cloud
 backend is the riskiest single switch. See [llm-backend.md](llm-backend.md) and
 [frontier-escalation.md](frontier-escalation.md).
+
+Cloud spend has a hard daily stop: once the usage ledger's estimate for today
+reaches `WREN_CLOUD_DAILY_USD_CAP` (default $5), `_llm_chat` refuses every cloud
+call until midnight. A runaway loop costs at most that much.
 
 Two nudge buttons also send data out, only on a tap. A **wiki** tap on a browsing
 nudge sends that page's address (host and path, no query string) from Chrome

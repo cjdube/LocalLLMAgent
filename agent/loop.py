@@ -23,7 +23,7 @@ from agent import prefs
 # local-only path. (Imported here rather than lazily inside _llm_chat so the
 # tests' loop._gemini_chat reference resolves.)
 from agent.backends.gemini import GEMINI_DEFAULT_MODEL, _gemini_chat
-from agent.usage_ledger import record as record_usage
+from agent.usage_ledger import cloud_spent_today, record as record_usage
 
 
 # Bounds the number of model round-trips in one agent turn. 6 was enough for
@@ -678,6 +678,15 @@ def _llm_chat(
     entry point asked ("advance" or "complete_text"), which is the only thing
     separating a chat turn from a scheduled one-shot inside wren.log's rows."""
     b = _resolve_backend(backend)
+    if b != "ollama":
+        # A hard stop on cloud spend: a loop or a busy night must not run up a
+        # bill. Checked before the call, so nothing is sent past the cap.
+        cap = float(config.getenv("WREN_CLOUD_DAILY_USD_CAP", "5"))
+        spent = cloud_spent_today()
+        if spent >= cap:
+            raise RuntimeError(
+                f"the cloud model has spent ${spent:.2f} today, at or over the "
+                f"${cap:.0f} daily cap (WREN_CLOUD_DAILY_USD_CAP on /settings)")
     t0 = time.monotonic()
 
     def _record(usage: dict, ok: bool = True, error: Optional[str] = None,

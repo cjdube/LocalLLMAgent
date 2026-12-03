@@ -17,6 +17,7 @@ import pytest
 
 from agent.store import atomic_write_json
 from agent.tools import github_starred
+from chat.auth import _TOKEN_TAG
 from chat import routes_starred as rs
 from chat import server as srv
 
@@ -27,6 +28,7 @@ def auth_client():
     with srv.app.test_client() as c:
         with c.session_transaction() as sess:
             sess["authenticated"] = True
+            sess["tok"] = _TOKEN_TAG
             sess["sid"] = "test-sid"
         yield c
 

@@ -83,6 +83,11 @@ consumer next starts — there's nothing to reload live:
 - Key: `GEMINI_API_KEY` or `GOOGLE_API_KEY` (the SDK checks both).
 - `WREN_GEMINI_MODEL` — model id, defaults to `gemini-3.8-flash`.
 - `WREN_GEMINI_MAX_OUTPUT_TOKENS` — per-call generation cap, defaults to 8192.
+- `WREN_CLOUD_DAILY_USD_CAP` — whole dollars, defaults to 5. Once today's cloud
+  spend in `logs/usage.jsonl` reaches it, every cloud call fails with an error
+  naming this setting until midnight. The estimate uses the price table in
+  `agent/usage_ledger.py`, so a model missing from that table is not capped —
+  add its price when you switch models.
 - `WREN_GEMINI_THINKING_LEVEL` — `low`, `medium` or `high`; defaults to `low`.
   `/settings` leaves out `minimal` because the default model rejects it. Thinking counts against the output cap, so heavy thinking returns
   *empty* content rather than a short answer. It replaced
