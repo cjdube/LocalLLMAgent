@@ -14,13 +14,12 @@ tapped to start it.
 
 ## Execution posture — "A + push-to-approve"
 
-A background run has no human present to confirm, so it can't be allowed to take
-an irreversible action on its own. The worker **reads / researches / drafts
-freely**, but the moment it wants a consequential, external action
-(`toolset.CONSEQUENTIAL_TOOLS` — e.g. `send_email`, `send_morning_brief`) it
-**pauses** the job and pushes the user a tap-to-approve notification. The next poll
-resumes the job once he's decided. So untrusted content pulled mid-task can never
-trigger an unattended irreversible action.
+A background run has no human present to confirm, so it can't be allowed to
+write anything on its own. The worker **reads / researches / drafts freely**, but
+the moment it wants any write (`toolset.WRITE_TOOLS` — e.g. `create_task`,
+`log_calendar_event`, `send_email`) it **pauses** the job and pushes the user a
+tap-to-approve notification. The next poll resumes the job once he's decided. So
+untrusted content pulled mid-task can never trigger an unattended write.
 
 Tools that write **prompt-visible state** — `remember`/`pin`/`recategorize`/
 `archive`/`forget` and `write_skill`/`delete_skill` — are removed from a
@@ -32,19 +31,19 @@ stays available. The background-management tools themselves are excluded too —
 job spawning or polling jobs is never useful, and `run_in_background` would let a
 job replicate.
 
-Reversible, *internal* writes to the user's own account (creating a task, recoloring
-an event) do run unattended — a deliberate, bounded exception. The whole policy
-is a few editable sets in `agent/toolset.py`: `CONSEQUENTIAL_TOOLS` (require
-approval), `UNATTENDED_EXCLUDED_TOOLS` (don't offer at all), and
+Until 2026-12-03, reversible *internal* writes to the user's own account
+(creating a task, recoloring an event) ran unattended on a chat job. A page the
+job read could steer them, so they pause now too. The whole policy is a few
+editable sets in `agent/toolset.py`: `WRITE_TOOLS` (require approval),
+`UNATTENDED_EXCLUDED_TOOLS` (don't offer at all), and
 `MAIL_JOB_SAFE_TOOLS` below — reached through the two origin functions below,
 never read directly by the worker.
 
 ## Where the job came from changes what is gated
 
-That bounded exception assumes the *task text* is the user's. A job built out of
-an email is not: the words were written by a stranger, so a reversible internal
-write is no longer harmless — an injected email could plant a calendar entry
-silently.
+A job built out of an email goes further. Its words were written by a
+stranger, so even a read that takes a URL is gated — the URL could carry
+mailbox content out.
 
 So a job carries an `origin`, set at queue time (`background.start_job`). The
 worker passes it to **two** functions in `agent/toolset.py` and never a tool
@@ -53,7 +52,7 @@ list: `confirm_set_for(origin)` says what pauses for a tap, and
 
 | Origin | Set at | Gates | Not offered |
 | --- | --- | --- | --- |
-| `"chat"` (default) | the user asking Wren, via `run_in_background` | `CONSEQUENTIAL_TOOLS` | `UNATTENDED_EXCLUDED_TOOLS` |
+| `"chat"` (default) | the user asking Wren, via `run_in_background` | every write (`CONSEQUENTIAL_TOOLS \| WRITE_TOOLS`) | `UNATTENDED_EXCLUDED_TOOLS` |
 | `"mail"` | `tasks/mail_watcher.py`, on a `Wren/Do` email | everything except `MAIL_JOB_SAFE_TOOLS` | `UNATTENDED_EXCLUDED_TOOLS` |
 | `"clickup"` | `tasks/clickup_watcher.py`, on a `wren/*` tag | every write (`CONSEQUENTIAL_TOOLS \| WRITE_TOOLS`) | the same, less `comment_on_clickup_task` |
 
@@ -125,10 +124,9 @@ counter and the next poll retries, marking it `failed` only after
 (`google.genai` 5xx / httpx transport errors) when a task is cloud-routed.
 
 **Crash caveat:** a job whose *process* is killed mid-run (not a caught error)
-stays in its pre-run status and is retried from its last persisted point, so an
-already-executed *auto* (reversible, internal) side effect could repeat.
-Consequential actions are protected by the persist-before-continue boundary
-above.
+stays in its pre-run status and is retried from its last persisted point. Every
+write pauses for approval, and approved writes are protected by the
+persist-before-continue boundary above.
 
 ## Storage & config
 

@@ -123,15 +123,15 @@ is gated too, so a poisoned memory can't be silently pruned to cover tracks. See
 [memory.md](memory.md).
 
 **Background tasks run detached, with nobody present to confirm** — so they
-follow an **"A + push-to-approve"** posture (`toolset.CONSEQUENTIAL_TOOLS`). The
-worker reads, researches, and drafts freely, but any external/irreversible action
-(`send_email`, `send_morning_brief`) *pauses* the job and is pushed to the
+follow an **"A + push-to-approve"** posture (`toolset.confirm_set_for()`). The
+worker reads, researches, and drafts freely, but any write (`toolset.WRITE_TOOLS`
+— `create_task` as much as `send_email`) *pauses* the job and is pushed to the
 phone for a tap-to-approve decision before it runs — the tap gets an immediate
 confirming push ("Approved" / "Denied"), since the ntfy buttons have no selected
 state of their own. So untrusted content pulled mid-task can never trigger an
-unattended irreversible action: the "no human in the loop" leg of the injection
+unattended write: the "no human in the loop" leg of the injection
 trifecta (untrusted input × consequential action × no confirmation) is removed
-for exactly those actions.
+for every write.
 
 Going further, the tools that write **prompt-visible state** —
 `remember`/`pin`/`archive`/`recategorize`/`forget` and
@@ -166,17 +166,17 @@ chat, so a job only runs because the user said to. See
 > "yes" — a tap in chat (`advance()` / `confirm_before`), or a phone approval for
 > a background task's external/irreversible action.
 
-The one place the model actuates a write *unattended* is a background task making
-a **reversible, internal** write to the user's own account (creating a task,
-recoloring an event) — a deliberate, bounded exception, not a general autonomy
-grant.
+No write runs *unattended*. Until 2026-12-03 a chat-started background task
+could make a reversible, internal write (creating a task, recoloring an event)
+without a tap; a page it read could steer that, so every background origin now
+gates all of `WRITE_TOOLS`.
 
 That whole line is three editable sets in `agent/toolset.py`:
 
 | Set | Meaning | Move a tool here to… |
 |---|---|---|
 | `WRITE_TOOLS` | chat pauses for a tap | require confirmation in chat |
-| `CONSEQUENTIAL_TOOLS` | a background run must get phone approval | require approval unattended (out of it = runs unattended) |
+| `CONSEQUENTIAL_TOOLS` | external/irreversible; every background origin gates it | mark it as one the user cannot take back |
 | `UNATTENDED_EXCLUDED_TOOLS` | removed from a background run's toolset entirely | deny it to background runs outright |
 
 `CONSEQUENTIAL_TOOLS` is a subset of `WRITE_TOOLS`, and a test enforces it. If

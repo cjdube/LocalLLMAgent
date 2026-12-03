@@ -372,20 +372,23 @@ def _capture_confirm_before(monkeypatch):
     return seen
 
 
-def test_a_mail_job_gates_an_ordinary_write_the_chat_path_lets_through(monkeypatch):
+def test_a_mail_job_gates_a_url_read_the_chat_path_lets_through(monkeypatch):
     """Both halves in one test on purpose: asserting only the mail side would
     stay green if every job started gating everything, which would put a tap on
-    every background task the user asks for himself."""
+    every web read in a background task the user asks for himself. Both gate
+    an ordinary write like create_task."""
     _capture_notify(monkeypatch)
     seen = _capture_confirm_before(monkeypatch)
 
     background.start_job("handle this email", origin="mail")
     assert bg_worker.main() == 0
     assert "create_task" in seen["confirm_before"]
+    assert "fetch_webpage" in seen["confirm_before"]
 
     background.run_in_background("research X")
     assert bg_worker.main() == 0
-    assert "create_task" not in seen["confirm_before"]
+    assert "create_task" in seen["confirm_before"]
+    assert "fetch_webpage" not in seen["confirm_before"]
     assert "send_email" in seen["confirm_before"]
 
 

@@ -345,7 +345,7 @@ def test_a_clickup_job_gates_every_write(stub):
 def test_the_clickup_origin_did_not_loosen_the_other_two():
     assert "comment_on_clickup_task" in toolset.excluded_for("mail")
     assert "comment_on_clickup_task" in toolset.excluded_for("chat")
-    assert toolset.confirm_set_for("chat") == toolset.CONSEQUENTIAL_TOOLS
+    assert toolset.CONSEQUENTIAL_TOOLS <= toolset.confirm_set_for("chat")
 
 
 # --------------------------------------------------------------------------- #

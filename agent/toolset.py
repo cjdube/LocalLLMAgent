@@ -302,10 +302,9 @@ WRITE_TOOLS = frozenset({
     "add_clickup_task", "move_clickup_task", "comment_on_clickup_task",
 })
 
-# The subset a background run must get phone approval for: external/irreversible
-# only. Reversible internal writes (calendar/tasks/reminders on the user's own
-# account) auto-execute unattended. This is the one line to move to tighten the
-# policy (e.g. add calendar writes). forget/delete_skill stay listed even though
+# External/irreversible writes. Every background origin gates these, and today
+# every origin gates all of WRITE_TOOLS too (see confirm_set_for), so this set
+# now matters mostly as the floor the tests pin. forget/delete_skill stay listed even though
 # UNATTENDED_EXCLUDED_TOOLS below keeps them out of background runs entirely —
 # belt-and-braces if that exclusion ever loosens.
 CONSEQUENTIAL_TOOLS = frozenset({
@@ -387,19 +386,16 @@ MAIL_JOB_SAFE_TOOLS = frozenset({
 def confirm_set_for(origin: str) -> frozenset:
     """Which tools pause for the user's tap, given where the job came from.
 
-    A chat job was typed by the user, so only CONSEQUENTIAL_TOOLS pause. A mail
-    job is driven by text a stranger wrote, so it gates everything not named in
-    MAIL_JOB_SAFE_TOOLS — tools registered after this line included. The daemon
-    passes an origin, never a tool list: policy that lives in two files drifts."""
+    A mail job is driven by text a stranger wrote, so it gates everything not
+    named in MAIL_JOB_SAFE_TOOLS — tools registered after this line included.
+    Every other job (chat, or a ClickUp tag) gates every write: nobody is
+    watching while it runs, and the pages and search results it reads mid-run
+    are untrusted, so even a "reversible" task or calendar write needs a tap.
+    The daemon passes an origin, never a tool list: policy that lives in two
+    files drifts."""
     if origin == "mail":
         return frozenset(t["function"]["name"] for t in TOOLS) - MAIL_JOB_SAFE_TOOLS
-    if origin == "clickup":
-        # A tag on a ClickUp Task is a standing request, not a typed sentence:
-        # the user applied it and walked away, so nothing he has not seen may be
-        # written while he is away. Every write pauses, which in practice is the
-        # single comment the job exists to leave.
-        return CONSEQUENTIAL_TOOLS | WRITE_TOOLS
-    return CONSEQUENTIAL_TOOLS
+    return CONSEQUENTIAL_TOOLS | WRITE_TOOLS
 
 
 def excluded_for(origin: str) -> frozenset:

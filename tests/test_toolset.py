@@ -105,13 +105,13 @@ def test_no_write_tool_is_ever_treated_as_safe_for_a_mail_job():
 
 
 def test_a_mail_job_gates_far_more_than_a_chat_job():
-    """Both halves. A mail job must gate an ordinary internal write like
-    create_task; a chat job the user typed must NOT — that would put a tap on
-    every background task he asks for himself."""
+    """A mail job also gates reads that take a URL; a chat job gates writes
+    only. Both gate an ordinary internal write like create_task."""
     mail = toolset.confirm_set_for("mail")
     chat = toolset.confirm_set_for("chat")
 
-    assert "create_task" in mail and "create_task" not in chat
+    assert "create_task" in mail and "create_task" in chat
+    assert "fetch_webpage" in mail and "fetch_webpage" not in chat
     assert "send_email" in mail and "send_email" in chat
     assert "search_mail" not in mail  # reading the mailbox is the job
     assert toolset.CONSEQUENTIAL_TOOLS <= mail
@@ -129,7 +129,14 @@ def test_a_url_taking_tool_is_gated_on_a_mail_job_even_though_it_writes_nothing(
 def test_an_unknown_origin_is_treated_as_a_chat_job():
     """A job written before origin existed has no origin key. It was started
     from chat, and re-gating old jobs on read is not what this flag is for."""
-    assert toolset.confirm_set_for(None) == toolset.CONSEQUENTIAL_TOOLS
+    assert toolset.confirm_set_for(None) == toolset.confirm_set_for("chat")
+
+
+def test_a_chat_job_gates_every_write():
+    """A chat job reads web pages and search results mid-run, and injected text
+    there must not create tasks, reminders or calendar events while nobody is
+    watching. Every write pauses for a phone tap, not just the external ones."""
+    assert toolset.WRITE_TOOLS <= toolset.confirm_set_for("chat")
 
 
 # --------------------------------------------------------------------------- #

@@ -11,12 +11,11 @@ mid-job can't plant a durable instruction.
 
 Both halves of that policy are keyed to the job's ORIGIN and both live in
 agent/toolset.py — this module passes the provenance and never a tool list.
-toolset.confirm_set_for() says what pauses: a chat job was typed by the user,
-so only CONSEQUENTIAL_TOOLS pause; a job built from an email (origin "mail",
-tasks/mail_watcher.py) is driven by a stranger's words, so everything outside
-MAIL_JOB_SAFE_TOOLS pauses; a job raised by a ClickUp tag (origin "clickup",
-tasks/clickup_watcher.py) pauses on every write, because the user tagged and
-walked away. toolset.excluded_for() says what is absent entirely.
+toolset.confirm_set_for() says what pauses: a chat job, or one raised by a
+ClickUp tag (origin "clickup", tasks/clickup_watcher.py), pauses on every
+write, because nobody is watching and what it reads mid-run is untrusted; a
+job built from an email (origin "mail", tasks/mail_watcher.py) is driven by a
+stranger's words, so everything outside MAIL_JOB_SAFE_TOOLS pauses. toolset.excluded_for() says what is absent entirely.
 
 Reuses agent.loop.advance()/resolve() exactly as chat/server.py does; the only
 difference is the decision arrives via a persisted approval, not a live web tap.
