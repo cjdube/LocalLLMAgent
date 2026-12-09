@@ -14,7 +14,7 @@ Mac — does not work, and the reason is worth stating so it isn't re-proposed:
   would be needed just to run the tests.
 - `launchd` runs the chat server and every scheduled task. There is no
   equivalent on the client.
-- The model (Ollama), the Google credentials, the Chrome history database, and
+- The model (Ollama), the Google credentials, and
   the Obsidian vault are all Mac-side. Even with the two problems above solved,
   a laptop checkout could not run a scheduled task or a chat turn end to end.
 

@@ -65,7 +65,7 @@ reasoning, not record-keeping.
 ```
 launchd (per-task .plist, timed)
    -> python -m tasks.<task_name>
-       -> fetches data via tool modules (weather, calendar, Gmail, GitHub, Chrome history)
+       -> fetches data via tool modules (weather, calendar, Gmail, GitHub, ClickUp)
        -> calls the local model via Ollama's HTTP API for anything that
           needs natural-language composition or tool-calling
        -> writes the result out (email / calendar event / Markdown file)
@@ -1234,8 +1234,8 @@ response headers. One endpoint is exempt from the session cookie —
 authenticated instead by an HMAC-signed, ~1h, effectively single-use token.
 
 **Prompt injection.** Untrusted text reaches the model from search results,
-fetched pages, GitHub, labelled email, ClickUp Tasks, Chrome history, and
-YouTube. The containment rule is one sentence:
+fetched pages, GitHub, labelled email, ClickUp Tasks, and the vault pages
+ScribeJay writes. The containment rule is one sentence:
 
 > The model can actuate a **consequential** write only with an explicit human
 > "yes" — a tap in chat, or a phone approval for a background task's

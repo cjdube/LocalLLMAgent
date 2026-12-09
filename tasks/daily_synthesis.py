@@ -16,7 +16,7 @@ The pipeline, with Python owning the structure (AGENTS.md):
    log, each tagged with the project its session heading names. Bookkeeping
    bullets ("Created a ClickUp ticket") are dropped: they record the work, not a
    lesson from it.
-2. Tickets — every open ClickUp item in every Space.
+2. Tickets — every open ClickUp item outside SKIP_SPACES.
 3. Match by meaning — both sides embedded locally with EMBED_MODEL; pairs in the
    SAME area (WREN_SYNTHESIS_PROJECT_SPACES) are dropped, because a link inside
    one project is one he already sees. The best MAX_CANDIDATES go on.

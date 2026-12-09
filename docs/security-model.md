@@ -62,9 +62,8 @@ can send data off this machine; see
 Untrusted external text flows into model prompts from several tools: Tavily
 search results, fetched web pages, GitHub `recent_changes`, incoming email on the
 `Wren/Watch` and `Wren/Do` labels, ClickUp Task titles and descriptions,
-opportunity-scout feeds (SEC EDGAR, ATS boards, HN), Chrome history titles,
-YouTube video titles/descriptions, and the vault pages ScribeJay writes from
-AI-chat transcripts. Any of these could contain text crafted to steer the model.
+opportunity-scout feeds (SEC EDGAR, ATS boards, HN), and the vault pages
+ScribeJay writes from AI-chat transcripts, browsing and video history. Any of these could contain text crafted to steer the model.
 The blast radius is contained by design, in layers.
 
 **Chat is the only place the model drives tool-calling freely**, and every write
@@ -205,10 +204,11 @@ Cloud spend has a hard daily stop: once the usage ledger's estimate for today
 reaches `WREN_CLOUD_DAILY_USD_CAP` (default $5), `_llm_chat` refuses every cloud
 call until midnight. A runaway loop costs at most that much.
 
-Two nudge buttons also send data out, only on a tap. A **wiki** tap on a browsing
-nudge sends that page's address (host and path, no query string) from Chrome
-history to Firecrawl, which fetches the text for the note. A **ticket** tap posts
-the nudge's facts to ClickUp as a comment.
+Two nudge buttons write to ClickUp, only on a tap. A **ticket** tap posts the
+nudge's facts (the lesson word for word, its project and day) to the matched
+ticket as a comment. A **blog** tap creates a ticket in the Blog Space with the
+session's Learned lines and the spotter's one-line reason. Neither sends
+anything elsewhere.
 
 ## The build worker is the widest capability
 
