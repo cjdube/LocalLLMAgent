@@ -281,7 +281,7 @@ in — nothing new inherits it automatically.
 | `notify.py` | Phone push via the self-hosted ntfy server (`notify`) — the failure-alert channel every scheduled task reports through, with tap-to-approve action buttons for background jobs and an opt-in `email_fallback` for one-shot alerts. Every delivered push is logged to `push_log.py` for later recall. `ntfy_health` probes the server (reachability, not token validity) for the dashboard's push pill. Not a model-facing tool |
 | `push_log.py` | The record of notifications Wren has actually sent (`list_notifications`, capped for the model but always stating the true total — the rendered summary used to count the rows it had already sliced, so it reported the shown count as the real one) — `notify` logs every *delivered* push to `config/push_log.json`, and chat reads it back. This is the only way to see a notification that already fired: `list_reminders` shows pending reminders only, and a fired reminder is deleted. Covers reminders, task-failure alerts, synthesis nudges and approval prompts. Read-only; 30 days of history |
 | `prose_checks.py` | Deterministic pre-pass checks for evaluation lenses — em dashes per sentence, exact banned phrases — computed in Python and handed to `evaluate_against`'s model call as fact rather than asked of it. Not a model-facing tool; see [docs/lenses.md](docs/lenses.md) |
-| `google_auth.py` | Shared OAuth helper — one cached token for Calendar, Gmail, Tasks, and YouTube (read-only) scopes |
+| `google_auth.py` | Shared OAuth helper — one cached token for Calendar, Gmail, Pub/Sub and Tasks scopes |
 
 Every tool module is runnable standalone for testing, e.g.:
 ```bash
@@ -1094,13 +1094,13 @@ mostly useful if the Python process fails to start at all).
      `https://<mac-mini-tailscale-name>.ts.net`). Used to build the
      tap-to-approve buttons on background-task approval pushes. If unset, those
      pushes still arrive but without buttons
-4. Google OAuth setup (Calendar + Gmail + Tasks + YouTube):
+4. Google OAuth setup (Calendar + Gmail + Tasks):
    - [console.cloud.google.com](https://console.cloud.google.com/) → create/select a project
-   - Enable the **Google Calendar API**, **Gmail API**, **Google Tasks API**, and **YouTube Data API v3**
+   - Enable the **Google Calendar API**, **Gmail API** and **Google Tasks API**
    - OAuth consent screen → External → add yourself as a test user
    - Credentials → Create Credentials → OAuth client ID → **Desktop app**
    - Download the JSON as `config/google_credentials.json`
-   - Run `.venv/bin/python -m agent.tools.google_auth` — opens a browser once, caches `config/google_token.json`. If the account has multiple YouTube channels, **pick the one whose Likes you want at the consent picker** — the API reads whichever channel you select. Note: some YouTube **brand** accounts are blocked from third-party API access (the flow dead-ends at `accounts.google.com/info/servicerestricted`), so you may have to use a personal channel. (Adding the YouTube scope later means deleting `config/google_token.json` and re-running this to re-consent.)
+   - Run `.venv/bin/python -m agent.tools.google_auth` — opens a browser once, caches `config/google_token.json`. (Adding a scope later means deleting `config/google_token.json` and re-running this to re-consent.)
 5. Test each task manually before trusting the schedule:
    ```bash
    .venv/bin/python -m tasks.morning_brief

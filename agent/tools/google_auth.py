@@ -6,8 +6,7 @@ silently — no browser interaction required after the first authorization.
 
 Setup (one-time, manual):
   1. https://console.cloud.google.com/ -> create/select a project
-  2. Enable "Google Calendar API", "Gmail API", "Google Tasks API", and
-     "YouTube Data API v3"
+  2. Enable "Google Calendar API", "Gmail API" and "Google Tasks API"
   3. OAuth consent screen -> External -> add your own email as a test user
   4. Credentials -> Create Credentials -> OAuth client ID -> Desktop app
   5. Download the JSON, save it as config/google_credentials.json
@@ -56,7 +55,6 @@ SCOPES = [
     # there is no service-account key file to place and protect.
     "https://www.googleapis.com/auth/pubsub",
     "https://www.googleapis.com/auth/tasks",
-    "https://www.googleapis.com/auth/youtube.readonly",
 ]
 
 # Cached for the life of the process so the always-on chat server and
@@ -111,10 +109,8 @@ def get_credentials() -> Credentials:
                 flow = InstalledAppFlow.from_client_secrets_file(str(creds_path), SCOPES)
                 # Force the account chooser (prompt=select_account) so consent
                 # can't silently bind to whatever account the browser happens to
-                # be defaulted to — the youtube.readonly scope only works on the
-                # account that owns the target channel, and a wrong default is
-                # what triggers Google's "service isn't available for your
-                # account" error.
+                # be defaulted to — a wrong default grants Wren someone else's
+                # calendar and mailbox.
                 # GOOGLE_OAUTH_PORT pins the loopback listener. It matters
                 # because this mini is headless and consent is done from the
                 # Windows laptop over SSH: the browser resolves "localhost" to
