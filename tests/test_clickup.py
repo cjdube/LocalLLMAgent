@@ -866,6 +866,23 @@ def test_comment_on_clickup_task_posts_the_text_and_does_not_notify_everyone(stu
     assert out["commented"] is True
 
 
+def test_comment_by_id_posts_to_that_task_without_resolving_a_title(stub):
+    """The nudge tap's path: the id came from open_tickets, so no title lookup
+    can land the comment on a renamed or same-named ticket."""
+    out = clickup.comment_on_clickup_task_by_id("t1", "  A lesson.  ")
+    (method, path, payload), = stub.writes
+    assert (method, path) == ("POST", "/task/t1/comment")
+    assert payload == {"comment_text": "A lesson.", "notify_all": False}
+    assert not any(p.endswith("/task") for p, _ in stub.calls)
+    assert out["commented"] is True
+
+
+def test_comment_by_id_rejects_an_empty_comment_or_id(stub):
+    assert "error" in clickup.comment_on_clickup_task_by_id("t1", "  ")
+    assert "error" in clickup.comment_on_clickup_task_by_id("", "A lesson.")
+    assert stub.writes == []
+
+
 def test_comment_on_clickup_task_rejects_an_empty_comment(stub):
     _set_tasks(stub, [_task("Audio voice")])
     assert "comment" in clickup.comment_on_clickup_task("audio voice", "   ")["error"]
@@ -1084,11 +1101,12 @@ def test_the_tag_functions_are_not_offered_to_the_model():
 
 
 def test_open_tickets_names_the_space_of_each_item(stub):
-    _set_tasks(stub, [_task("Blog writer", description="Draft posts from the vault."),
-                      _task("Two sites moved", status="to do", space="90147349460")])
+    _set_tasks(stub, [_task("Blog writer", description="Draft posts from the vault.", task_id="a"),
+                      _task("Two sites moved", status="to do", space="90147349460", task_id="b")])
     assert clickup.open_tickets()["items"] == [
-        {"title": "Blog writer", "space": "Wren", "description": "Draft posts from the vault."},
-        {"title": "Two sites moved", "space": "Blog", "description": ""},
+        {"id": "a", "title": "Blog writer", "space": "Wren",
+         "description": "Draft posts from the vault."},
+        {"id": "b", "title": "Two sites moved", "space": "Blog", "description": ""},
     ]
 
 

@@ -20,13 +20,14 @@ def _env(monkeypatch):
 def _pair(title="Spam notice", text="Added spam tips to the sign-up page."):
     return {"lesson": {"project": "Townsight", "area": "Townsight", "kind": "Accomplished",
                        "text": text},
-            "ticket": {"title": title, "space": "PodiumBoard", "description": ""},
+            "ticket": {"id": "t1", "title": title, "space": "PodiumBoard", "description": ""},
             "similarity": 0.7712, "judge_score": 8}
 
 
 def test_record_stores_the_ticket_the_lesson_and_both_scores():
     [row] = na.record(date(2026, 10, 30), [("a", _pair())])
     assert row["action"] == "ticket" and row["target"] == "Spam notice"
+    assert row["task_id"] == "t1"
     assert row["target_kind"] == "open ticket in PodiumBoard"
     assert row["evidence"] == [{"kind": "accomplished in Townsight",
                                 "text": "Added spam tips to the sign-up page.", "urls": []}]
@@ -52,14 +53,23 @@ def test_token_round_trips_and_rejects_garbage():
     assert na.read_token("garbage") is None
 
 
-def test_the_tap_comments_the_lesson_and_never_the_models_line(monkeypatch):
+@pytest.fixture
+def by_id(monkeypatch):
+    """The tap's ClickUp write, stubbed. The title path must not be reached for
+    a row that carries a task id."""
     calls = []
+    monkeypatch.setattr(na, "comment_on_clickup_task_by_id",
+                        lambda task_id, comment: calls.append((task_id, comment)) or {"ok": True})
     monkeypatch.setattr(na, "comment_on_clickup_task",
-                        lambda title, comment: calls.append((title, comment)) or {"ok": True})
+                        lambda *a: pytest.fail("a row with a task id resolved a title"))
+    return calls
+
+
+def test_the_tap_comments_the_lesson_and_never_the_models_line(by_id):
     [row] = na.record(date(2026, 10, 30), [("Wren's own paraphrase.", _pair())])
     assert na.perform(row["id"])["done"]
-    title, comment = calls[0]
-    assert title == "Spam notice"
+    task_id, comment = by_id[0]
+    assert task_id == "t1"
     assert "2026-10-30" in comment
     assert "- accomplished in Townsight: Added spam tips to the sign-up page." in comment
     assert "paraphrase" not in comment
@@ -73,18 +83,27 @@ def test_a_retired_wiki_row_cannot_be_performed(monkeypatch):
     assert na.perform(row["id"])["error"] == "this kind of nudge is retired"
 
 
-def test_a_second_tap_does_nothing(monkeypatch):
+def test_a_row_from_before_task_ids_still_taps_by_title(monkeypatch):
     calls = []
     monkeypatch.setattr(na, "comment_on_clickup_task",
                         lambda title, comment: calls.append(title) or {"ok": True})
     [row] = na.record(date(2026, 10, 30), [("x", _pair())])
+    data = na._load()
+    del data["nudges"][0]["task_id"]
+    na.atomic_write_json(na._STORE_PATH, data)
+    assert na.perform(row["id"])["done"]
+    assert calls == ["Spam notice"]
+
+
+def test_a_second_tap_does_nothing(by_id):
+    [row] = na.record(date(2026, 10, 30), [("x", _pair())])
     na.perform(row["id"])
     assert na.perform(row["id"]) == {"already": True, "row": na._load()["nudges"][0]}
-    assert len(calls) == 1
+    assert len(by_id) == 1
 
 
 def test_a_failed_action_stays_open_for_a_retry(monkeypatch):
-    monkeypatch.setattr(na, "comment_on_clickup_task", lambda *a: {"error": "down"})
+    monkeypatch.setattr(na, "comment_on_clickup_task_by_id", lambda *a: {"error": "down"})
     [row] = na.record(date(2026, 10, 30), [("x", _pair())])
     assert na.perform(row["id"])["error"] == "down"
     assert na._load()["nudges"][0]["done"] is None
@@ -94,16 +113,14 @@ def test_unknown_or_expired_nudge_is_an_error():
     assert "error" in na.perform("nope")
 
 
-def test_dismiss_marks_an_open_nudge_and_perform_still_works_after(monkeypatch):
-    monkeypatch.setattr(na, "comment_on_clickup_task", lambda *a: {"ok": True})
+def test_dismiss_marks_an_open_nudge_and_perform_still_works_after(by_id):
     [row] = na.record(date(2026, 10, 30), [("a", _pair())])
     assert na.dismiss(row["id"])["dismissed"]
     assert na._load()["nudges"][0]["dismissed"]
     assert na.perform(row["id"])["done"]  # changing your mind is allowed
 
 
-def test_a_done_nudge_cannot_be_dismissed(monkeypatch):
-    monkeypatch.setattr(na, "comment_on_clickup_task", lambda *a: {"ok": True})
+def test_a_done_nudge_cannot_be_dismissed(by_id):
     [row] = na.record(date(2026, 10, 30), [("a", _pair())])
     na.perform(row["id"])
     assert "error" in na.dismiss(row["id"])

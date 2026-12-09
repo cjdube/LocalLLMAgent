@@ -37,7 +37,8 @@ from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from agent import config
 from agent.store import atomic_write_json, load_json, locked
-from agent.tools.clickup import add_clickup_task, comment_on_clickup_task
+from agent.tools.clickup import (add_clickup_task, comment_on_clickup_task,
+                                 comment_on_clickup_task_by_id)
 
 _ROOT = Path(__file__).resolve().parent.parent
 _STORE_PATH = _ROOT / "config" / "nudge_actions.json"
@@ -91,6 +92,9 @@ def record(day, tagged: list) -> list:
             "text": text,
             "action": "ticket",
             "target": ticket["title"],
+            # What the tap comments on. The title is for reading only: it can be
+            # renamed, or shared, in the weeks a row stays tappable.
+            "task_id": ticket.get("id"),
             "target_kind": f"open ticket in {ticket['space']}",
             "evidence": [{"kind": f"{lesson['kind'].lower()} in {lesson['project']}",
                           "text": lesson["text"], "urls": []}],
@@ -163,6 +167,9 @@ def _do(row: dict) -> dict:
     facts = "\n".join(f"- {e['kind']}: {e['text']}" for e in row["evidence"])
     comment = (f"A lesson from other work on {row['day']} that may help here "
                f"(from Wren's daily synthesis):\n{facts}")
+    if row.get("task_id"):
+        return comment_on_clickup_task_by_id(row["task_id"], comment)
+    # Rows from before 2026-12-09 carry no id.
     return comment_on_clickup_task(row["target"], comment)
 
 

@@ -695,6 +695,27 @@ def comment_on_clickup_task(title: str, comment: str, api_key: str = None) -> di
     }
 
 
+def comment_on_clickup_task_by_id(task_id: str, comment: str, api_key: str = None) -> dict:
+    """comment_on_clickup_task for a caller that already holds the task id —
+    agent/nudge_actions.py, whose id came from open_tickets. A **library
+    function, not a chat tool**: the model names tasks by title, and a title
+    lookup here could land on a renamed or same-named task."""
+    if not task_id:
+        return {"error": "task_id must not be empty"}
+    if not comment or not comment.strip():
+        return {"error": "comment must not be empty"}
+    token, err = _client(api_key)
+    if err:
+        return err
+    try:
+        _write("POST", f"/task/{task_id}/comment", token,
+               {"comment_text": comment.strip()[:_MAX_NEW_COMMENT_CHARS],
+                "notify_all": False})
+    except Exception as e:
+        return http_error(e)
+    return {"tool_name": "comment_on_clickup_task", "commented": True, "task_id": task_id}
+
+
 # How many rows the morning brief's two lists are allowed to run to. Both are
 # read by eye over coffee, not by the model, so these are readability caps
 # rather than context budgets — with an honest "+N more" when they bite.
@@ -837,6 +858,9 @@ def open_tickets(api_key: str = None) -> dict:
         if status in finished.get(space_id, ()):
             continue
         items.append({
+            # Kept so a nudge tap comments on THIS task, not on whatever the
+            # title resolves to later. Never shown to the model.
+            "id": task.get("id"),
             "title": task.get("name", "(no title)"),
             "space": names.get(space_id, ""),
             "description": (task.get("text_content") or task.get("description")
