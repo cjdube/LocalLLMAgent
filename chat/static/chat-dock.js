@@ -392,20 +392,24 @@
   // rejection left the typing dots animating over a permanently disabled
   // composer — indistinguishable from Wren still thinking. Route both into
   // handleResult's error path so the dots clear and the composer unlocks.
+  //
+  // `thread` counts New chat presses. An answer to a turn from an older thread
+  // is dropped: its dots are gone, and the busy state belongs to the new thread.
+  let thread = 0;
   async function postTurn(path, body, typingEl) {
+    const startedIn = thread;
+    const finish = (result) => {
+      if (startedIn === thread) handleResult(result, typingEl, body);
+    };
     try {
       const resp = await fetch(path, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      return handleResult(await resp.json(), typingEl, body);
+      finish(await resp.json());
     } catch (err) {
-      handleResult(
-        { error: `couldn't reach Wren (${err.message}). Your message wasn't sent — try again.` },
-        typingEl,
-        body,
-      );
+      finish({ error: `couldn't reach Wren (${err.message}). Your message wasn't sent — try again.` });
     }
   }
 
@@ -471,12 +475,14 @@
   });
 
   newChatBtn.addEventListener("click", () => {
-    // /chat/new cancels a running turn server-side, so that turn's postTurn
-    // never returns to clear the busy state — reset it here or the composer
-    // stays locked showing "Stop" on a session that can't be typed into.
+    // /chat/new cancels a running turn server-side, and postTurn drops that
+    // turn's answer — so reset the busy state here or the composer stays locked
+    // showing "Stop" on a session that can't be typed into.
     // Deliberately not awaited: the reset must not hinge on the round-trip
     // landing, or a slow/failed request reintroduces the same stuck dock.
     fetch("/chat/new", { method: "POST" }).catch(() => {});
+    thread += 1;
+    pendingEscalateBtn = null;
     setBusy(false);
     queued.length = 0;  // its bubbles go with the thread below
     resetInput();

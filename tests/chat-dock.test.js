@@ -470,9 +470,9 @@ describe("new chat", () => {
   });
 
   test("unlocks the composer when started mid-turn", async () => {
-    // /chat/new cancels the running turn server-side, so its postTurn never
-    // returns to clear the busy state. Without the client-side reset the dock
-    // sits showing "Stop" forever on a fresh session that can't be typed into.
+    // The old turn's answer is ignored, so it never clears the busy state.
+    // Without the client-side reset the dock sits showing "Stop" forever on a
+    // fresh session that can't be typed into.
     pendingTurn();
     submit("hello");
     expect(sendBtn().textContent).toBe("Stop");
@@ -481,6 +481,23 @@ describe("new chat", () => {
     await settle();
     expect(sendBtn().textContent).not.toBe("Stop");
     expect(input().disabled).toBe(false);
+  });
+
+  test("the cancelled turn's late answer stays out of the new thread", async () => {
+    // The server does answer the old request, with "cancelled".
+    let answerOld;
+    global.fetch = jest.fn(() => new Promise((r) => { answerOld = r; }));
+    submit("old question");
+    global.fetch = jest.fn(() => new Promise(() => {}));
+    document.getElementById("newChat").click();
+    submit("new question");
+
+    answerOld({ json: async () => ({ type: "cancelled" }) });
+    await settle();
+
+    expect(messages().textContent).not.toContain("Stopped.");
+    expect(sendBtn().textContent).toBe("Stop");  // the new turn still runs
+    expect(dots()).toHaveLength(3);
   });
 
   test("a failed /chat/new still resets the dock", async () => {
