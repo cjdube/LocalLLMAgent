@@ -264,6 +264,12 @@ def test_html_only_message_falls_back_to_stripped_html():
     assert "<p>" not in body and "x{}" not in body
 
 
+def test_a_blank_plain_part_falls_back_to_the_html():
+    raw = _message(body=" \r\n", html_body="<p>Your order shipped</p>")
+
+    assert gmail_read.compact_message(raw)["body"] == "Your order shipped"
+
+
 def test_quoted_reply_history_is_trimmed_off():
     raw = _message(body="Yes, Tuesday works.\n\nOn Mon, Aug 3, 2026 Jane wrote:\n> the whole first email")
     body = gmail_read.compact_message(raw)["body"]

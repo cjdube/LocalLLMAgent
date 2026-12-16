@@ -155,7 +155,7 @@ def _body_text(payload: dict) -> str:
     """The message body as plain text.
 
     Walks the MIME tree collecting text/plain, and falls back to text/html only
-    when there is no plain part at all — many senders include both, and the
+    when the plain parts hold no text — many senders include both, and the
     plain one is always the cheaper, cleaner read."""
     plain, html = [], []
 
@@ -171,8 +171,9 @@ def _body_text(payload: dict) -> str:
             walk(child)
 
     walk(payload)
-    if plain:
-        return "\n".join(p.strip() for p in plain if p.strip()).strip()
+    text = "\n".join(p.strip() for p in plain if p.strip())
+    if text:
+        return text
     return _html_to_text("\n".join(html)) if html else ""
 
 
