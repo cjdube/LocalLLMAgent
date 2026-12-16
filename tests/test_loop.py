@@ -1047,6 +1047,35 @@ def test_a_third_emission_inherits_the_suppressed_calls_story(monkeypatch):
     assert all(s["already"] == "approved" for s in suppressed)
 
 
+def test_a_repeat_of_a_write_that_failed_is_told_it_failed(monkeypatch, caplog):
+    """An approved write can still fail. Told "it succeeded", the model reports
+    an email or an event that does not exist. Not re-offered either: a timeout
+    can hide a write that landed."""
+    attempts = []
+
+    def failing(**kwargs):
+        attempts.append(kwargs)
+        return {"error": "503 backend error"}
+
+    dispatch = {"log_calendar_event": failing}
+    # Two repeats: the second must inherit "failed" from the first's result.
+    _script(monkeypatch, [_assistant(EVENT_ARGS), _assistant(EVENT_ARGS),
+                          _assistant(EVENT_ARGS),
+                          {"role": "assistant", "content": "That did not work."}])
+
+    messages = [{"role": "user", "content": "yardwork"}]
+    paused = loop.advance(messages, _gated_tools(), dispatch, confirm_before=GATED)
+    loop.resolve(messages, paused["call"], True, dispatch)
+    result = loop.advance(messages, _gated_tools(), dispatch, confirm_before=GATED)
+
+    assert result["type"] == "final"
+    assert len(attempts) == 1
+    suppressed = [_json.loads(m["content"]) for m in messages
+                  if m.get("role") == "tool" and '"not_run"' in m["content"]]
+    assert [s["already"] for s in suppressed] == ["failed", "failed"]
+    assert all("FAILED" in s["note"] and "succeeded" not in s["note"] for s in suppressed)
+
+
 def test_a_suppressed_call_past_the_cap_is_labelled_capped(monkeypatch):
     dispatch, _ = _counting_dispatch()
     varied = [{**EVENT_ARGS, "end": f"2026-08-19T11:0{i}:00"} for i in range(4)]

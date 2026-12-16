@@ -805,7 +805,7 @@ def _call_key(call: dict) -> tuple[str, str]:
 
 
 def _answered_gated_calls(messages: list[dict], confirm_before: frozenset) -> dict:
-    """{_call_key(call): "approved"|"declined"|"capped"} for every confirm-gated
+    """{_call_key(call): "approved"|"failed"|"declined"|"capped"} for every confirm-gated
     call in the CURRENT user-turn that already has a tool result — one the user
     has answered either way, or one this guard already suppressed.
 
@@ -852,6 +852,9 @@ def _answered_gated_calls(messages: list[dict], confirm_before: frozenset) -> di
                 outcome = result.get("already", "approved")
             elif result.get("declined"):
                 outcome = "declined"
+            elif "error" in result:
+                # Approved, run, and it did not work.
+                outcome = "failed"
             else:
                 outcome = "approved"
             answered[_call_key(call)] = outcome
@@ -872,6 +875,11 @@ def _repeat_call_note(name: str, outcome: str) -> str:
                 "was NOT run, and it has not been run again now. Do not call it "
                 f"again. Tell {who} it is cancelled and ask what they would like "
                 "changed.")
+    if outcome == "failed":
+        return (f"You already called {name} with these exact arguments in this "
+                f"conversation turn. {who} confirmed it, but it FAILED; the error "
+                "is in the earlier result. It has not been run again now. Do not "
+                f"call it again. Tell {who} in words that it did not work and why.")
     return (f"You already called {name} with these exact arguments in this "
             f"conversation turn, {who} confirmed it, and it succeeded. It has "
             "NOT been run a second time, so nothing is duplicated. Do not call "
