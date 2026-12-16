@@ -355,10 +355,11 @@ def search_mail(query: str, limit: int = SEARCH_DEFAULT_LIMIT, **ignored) -> dic
                 "note": f"No mail matches that search. {_NAME} has nothing "
                         "matching it — say so rather than guessing."}
 
-    results, used = [], 0
+    results, used, failed = [], 0, []
     for message_id in ids:
         message = get_message(message_id)
         if "error" in message:
+            failed.append(message["error"])
             continue
         row = {
             "message_id": message["message_id"],
@@ -376,10 +377,19 @@ def search_mail(query: str, limit: int = SEARCH_DEFAULT_LIMIT, **ignored) -> dic
         results.append(row)
         used += size
 
+    if not results:
+        return {"error": f"found {len(ids)} match(es) but could not read any: {failed[0]}"}
+
     out = {"query": query, "count": len(results), "results": results}
-    if len(results) < len(ids):
-        out["note"] = (f"{len(ids) - len(results)} more match(es) were left out to "
-                       "keep the result small. Narrow the search to see them.")
+    notes = []
+    if failed:
+        notes.append(f"{len(failed)} match(es) could not be read ({failed[0]}).")
+    trimmed = len(ids) - len(results) - len(failed)
+    if trimmed:
+        notes.append(f"{trimmed} more match(es) were left out to "
+                     "keep the result small. Narrow the search to see them.")
+    if notes:
+        out["note"] = " ".join(notes)
     return out
 
 

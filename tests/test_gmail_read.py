@@ -422,6 +422,24 @@ def test_search_mail_drops_whole_rows_to_stay_in_budget(gmail):
     assert all(r["message_id"] and r["subject"] for r in result["results"])
 
 
+def test_search_mail_says_when_a_match_could_not_be_read(gmail):
+    gmail.search_results = ["m1", "m2"]
+    gmail.messages_by_id = {"m1": _message("m1"), "m2": _http_error(503, "backend error")}
+    result = gmail_read.search_mail("anything")
+
+    assert result["count"] == 1
+    assert "1 match(es) could not be read" in result["note"]
+    assert "left out" not in result["note"]
+
+
+def test_search_mail_is_an_error_when_no_match_could_be_read(gmail):
+    """Zero rows and a note reads as "no mail"; this is a Gmail failure."""
+    gmail.search_results = ["m1", "m2"]
+    gmail.messages_by_id = {i: _http_error(503, "backend error") for i in ("m1", "m2")}
+
+    assert "503" in gmail_read.search_mail("anything")["error"]
+
+
 def test_search_mail_needs_a_query():
     assert "error" in gmail_read.search_mail("   ")
 
