@@ -277,9 +277,15 @@ def label_id(name: str = None) -> dict:
 # --------------------------------------------------------------------------- #
 
 def get_message(message_id: str, body_chars: int = None) -> dict:
+    """One message, or {"error": ...}. A 404 also carries "gone": True — the
+    message left the mailbox, so a retry can never help. Any other failure can."""
     try:
         raw = _service().users().messages().get(
             userId="me", id=message_id, format="full").execute()
+    except HttpError as e:
+        if getattr(e, "resp", None) is not None and e.resp.status == 404:
+            return {"error": str(e), "gone": True}
+        return {"error": str(e)}
     except Exception as e:
         return {"error": str(e)}
     return compact_message(raw, body_chars)

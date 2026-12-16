@@ -478,6 +478,9 @@ it and `messages.get` then 404'd, which means it left the mailbox — that never
 recovers, and holding the watermark for it would re-walk the same window forever.
 It is not reported, and the WARNING says so.
 
+Any other read failure (a 500, a timeout) is treated like a failed push: the mail
+is still there, so the watermark is held and the next notification tries again.
+
 ### A thread Gmail will not classify
 
 `_thread_state` asks Gmail whether a thread carries one of Wren's labels. Two

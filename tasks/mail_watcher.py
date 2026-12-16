@@ -342,6 +342,12 @@ def handle_notification(data: bytes, logger, label_id: str = None,
     handled, unreadable, unpushed = [], [], []
     for key, message_id, is_act in targets:
         message = gmail_read.get_message(message_id)
+        if "error" in message and not message.get("gone"):
+            # Gmail failed to answer, but the mail is still there. Hold the
+            # watermark, as for a failed push, so the next notification retries.
+            logger.warning(f"could not read message {message_id}: {message['error']}")
+            unpushed.append(key)
+            continue
         if "error" in message:
             # The message left the mailbox between history.list naming it and
             # this read. That does not come back, so mark it seen: holding the
@@ -393,7 +399,7 @@ def handle_notification(data: bytes, logger, label_id: str = None,
         # 404 resync in list_history moves it on and says so.
         logger.warning(
             f"holding the history watermark at {watermark} so the next "
-            f"notification retries {len(unpushed)} failed push(es): "
+            f"notification retries {len(unpushed)} failed item(s): "
             f"{', '.join(unpushed)}")
         mail_state.commit(seen_ids=handled + unreadable)
         return

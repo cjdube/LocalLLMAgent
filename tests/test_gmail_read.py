@@ -279,6 +279,15 @@ def test_a_message_that_is_only_a_quote_keeps_its_text():
     assert gmail_read.compact_message(raw)["body"].startswith("On Mon")
 
 
+def test_only_a_404_says_the_message_is_gone(gmail):
+    """The watcher gives up on a gone message and retries any other failure."""
+    assert gmail_read.get_message("nope")["gone"] is True
+
+    gmail.messages_by_id["m1"] = _http_error(503, "backend error")
+    result = gmail_read.get_message("m1")
+    assert "error" in result and "gone" not in result
+
+
 def test_undecodable_part_is_skipped_rather_than_crashing():
     raw = _message(body="fine")
     raw["payload"]["parts"].append({"mimeType": "text/plain", "body": {"data": "!!!not base64!!!"}})

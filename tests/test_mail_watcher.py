@@ -81,7 +81,7 @@ def gmail(monkeypatch):
 
     def fake_get_message(message_id, body_chars=None):
         return state["messages"].get(
-            message_id, {"error": f"no such message {message_id}"})
+            message_id, {"error": f"no such message {message_id}", "gone": True})
 
     monkeypatch.setattr(mail_watcher.gmail_read, "list_history", fake_list_history)
     monkeypatch.setattr(mail_watcher.gmail_read, "get_message", fake_get_message)
@@ -316,6 +316,26 @@ def test_an_unreadable_message_is_marked_seen_and_not_retried(gmail, pushes, mod
     assert mail_state.unseen(["m1"]) == []
     assert mail_state.history_id() == "500"
     assert any("will not be retried" in w for w in logger.warnings)
+
+
+def test_a_message_gmail_would_not_answer_for_is_retried(gmail, pushes, model, logger):
+    """A 500 or a timeout is not a 404: the mail is still there. Marking it seen
+    would drop a labelled email for good."""
+    mail_state.commit(new_history_id="100")
+    gmail["history"] = {"message_ids": ["m1"], "history_id": "500", "resynced": False}
+    gmail["messages"]["m1"] = {"error": "503 backend error"}
+
+    mail_watcher.handle_notification(_payload(), logger)
+
+    assert pushes == []
+    assert mail_state.unseen(["m1"]) == ["m1"]
+    assert mail_state.history_id() == "100"
+
+    gmail["messages"]["m1"] = _mail()
+    mail_watcher.handle_notification(_payload(), logger)
+
+    assert len(pushes) == 1
+    assert mail_state.history_id() == "500"
 
 
 def test_a_failed_push_holds_the_watermark_so_the_next_notification_retries(
