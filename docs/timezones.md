@@ -24,7 +24,7 @@ dt = datetime.fromisoformat(published_at.replace("Z", "+00:00"))
 if dt.astimezone(ZoneInfo(local_timezone())).date().isoformat() == day:
 ```
 
-`agent/tools/youtube.py:_liked_local_date` is the reference implementation. It
+`agent/tools/gmail_read.py:_local_stamp` does the same for an epoch stamp. It
 returns `""` for an unparseable stamp, which no window matches — degrade, don't
 crash.
 

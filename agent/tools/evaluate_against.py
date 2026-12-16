@@ -47,9 +47,9 @@ _NAME = prefs.user_name()
 # is still only ~2K tokens, negligible against num_ctx.
 #
 # These are generous because this call is not the chat: complete_text sends two
-# messages with no conversation behind them, so the whole OLLAMA_NUM_CTX (32768
-# tokens) is ours. Lens + target + system prompt at these bounds is ~6.5K tokens,
-# a fifth of the window.
+# messages with no conversation behind them, so the whole OLLAMA_NUM_CTX (49152
+# tokens) is ours. Lens + target + system prompt at these bounds is ~7K tokens,
+# a seventh of the window.
 #
 # The target used to be 5000, which cut a typical Medium article to roughly its
 # first half — and the half it dropped was the end, where two of the ai-slop

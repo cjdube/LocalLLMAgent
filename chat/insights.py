@@ -748,8 +748,7 @@ TOOL_SERVICES = {
     # A vault directory (SYNTHESIS_DIR), not a hosted service. Written by
     # daily_synthesis, read back by list_nudges.
     "nudges": ("Synthesis Nudges", ["list_nudges"]),
-    # Read-only today: the backlog tools only read. Writes are a later step and
-    # will land on this same node. See docs/clickup.md.
+    # Reads and confirmation-gated writes. See docs/clickup.md.
     "clickup": ("ClickUp", ["list_clickup_spaces", "list_clickup_tasks",
                            "read_clickup_task", "add_clickup_task",
                            "move_clickup_task", "comment_on_clickup_task"]),

@@ -15,8 +15,8 @@ Code: `agent/tools/web_fetch.py` (the general page-fetch tool),
   [Firecrawl](https://www.firecrawl.dev/) API and returns its readable content
   as markdown (HTML boilerplate, nav, and scripts stripped). Complements
   `search_web`: search finds pages, this reads one. The markdown is capped at
-  `WEB_FETCH_MAX_CHARS` (default 8000, matching the agent loop's tool-result
-  cap) so the tool decides its own cut.
+  `WEB_FETCH_MAX_CHARS` (default 14000, below the agent loop's 16000 cap for
+  this tool) so the tool decides its own cut.
 - **`evaluate_app(url)`** — the teardown. A fixed pipeline, not a freeform
   agent task (small-local-model constraint, see `AGENTS.md`): Python fetches
   the page with `fetch_webpage`, compacts the markdown deterministically

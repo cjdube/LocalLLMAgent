@@ -56,14 +56,15 @@ it will drift. When a comment and this file disagree, the code comment wins.
 
 ## Tier 1: the environment variables
 
-Live values are from `config/.env` on the Mac mini as of 2026-08-16. "Default"
+Live values are from `config/.env` on the Mac mini as of 2026-08-16, except `OLLAMA_NUM_CTX`,
+which moved on 2026-08-26. "Default"
 is what the code falls back to when the variable is unset.
 
 ### The model call
 
 | Variable | Default | Live value | What it bounds |
 |---|---|---|---|
-| `OLLAMA_NUM_CTX` | 8192 | **32768** | Context window in tokens. **The root number.** Ollama otherwise falls back to ~4096 and silently front-truncates. |
+| `OLLAMA_NUM_CTX` | 8192 | **49152** | Context window in tokens. **The root number.** Ollama otherwise falls back to ~4096 and silently front-truncates. |
 | `OLLAMA_NUM_PREDICT` | 3072 | unset (3072) | Tokens generated per call. Bounds a repetition loop. Sized comfortably above the longest legitimate reply (~2200 tokens for an app teardown). |
 | `OLLAMA_MAX_TOOL_RESULT_CHARS` | 8000 | 8000 | One tool result before it enters the conversation. ~8000 chars ≈ 2000 tokens. |
 | `OLLAMA_TIMEOUT` | 300 | 300 | Read timeout (seconds) for a scheduled-task model call. Between-chunks, not total — it covers the wait for the first token (prefill of a large prompt runs ~50s). |
@@ -80,7 +81,7 @@ is what the code falls back to when the variable is unset.
 
 > **These two move together.** `OLLAMA_NUM_CTX` and `WREN_CHAT_MAX_HISTORY_CHARS`
 > are coupled — the `.env.example` comment and AGENTS.md both say raise them
-> together. The 8192/16000 default pair and the live 32768/48000 pair are both
+> together. The 8192/16000 default pair and the live 49152/48000 pair are both
 > internally consistent.
 
 ### The cloud backend (opt-in)
@@ -110,7 +111,7 @@ is what the code falls back to when the variable is unset.
 
 | Variable | Default | What it bounds |
 |---|---|---|
-| `WEB_FETCH_MAX_CHARS` | 8000 | Markdown returned by `fetch_webpage`. Matches the loop's cap deliberately. |
+| `WEB_FETCH_MAX_CHARS` | 14000 | Markdown returned by `fetch_webpage`. Sits below that tool's 16000 loop cap deliberately. |
 | `GOOGLE_HTTP_TIMEOUT_S` | 30 | Google API calls. |
 | `OPP_STALLED_DAYS` | 45 | Days a watched opening stays open before it's flagged stalled. |
 | `OPP_SCORE_THRESHOLD` | 8 | Minimum model score (1-10) that adds a phone push to the email. |
@@ -131,15 +132,17 @@ again by the loop, then contributes to a history that is trimmed by the server.
 | `MAX_TOOL_RESULT_CHARS` | 8000 (env) | See above. |
 | `TOOL_RESULT_CHAR_CAPS` | per-tool dict | Overrides for tools returning **one curated document of known size**, where the flat cap actively misleads. |
 
-`TOOL_RESULT_CHAR_CAPS` currently holds two entries, both with a real incident
-behind them:
+`TOOL_RESULT_CHAR_CAPS` raises or lowers the flat cap for seven tools. Each sits
+just above a budget the tool applies itself: `read_wiki_page` 16000,
+`fetch_webpage` 16000, `read_doc` 14000, `read_email` 14000, `search_web` 13000,
+`list_notifications` 13000, `search_mail` 7000. Two incidents set the pattern:
 
 - `read_wiki_page: 16000` — 7 of the vault's 390 wiki pages exceed 8000 chars.
   The flat cap handed back 42-95% of a page, and Wren answered "SVPG isn't in
   your wiki" about a page whose SVPG section was in the cut part.
-- `fetch_webpage: 9500` — not extra content room. `fetch_webpage` already caps
-  its markdown at 8000; this is room for the **JSON wrapper around it**. Without
-  it, every truncated fetch landed ~520 chars over and the loop re-trimmed a
+- `fetch_webpage: 16000` — `fetch_webpage` already caps its markdown at 14000;
+  the gap is room for the **JSON wrapper around it**. When the two numbers were
+  equal, every truncated fetch landed ~520 chars over and the loop re-trimmed a
   result the tool had already trimmed on purpose.
 
 > **The pattern to copy:** when a tool bounds its own output, its entry here must
@@ -241,10 +244,10 @@ This is where most of the constants are. Nearly all follow the same shape.
 | `google_tasks` | `_MAX_FETCH` 1000 | `_MAX_CHAT_TASK_CHARS` 5500 | Fetch cap stops a runaway account spinning. |
 | `nudges.list_nudges` | `MAX_CHAT_ROWS` 25 | `MAX_CHAT_CHARS` 5000 | `MAX_DAYS` 90, `DEFAULT_DAYS` 14. |
 | `opportunities` | `_LIST_LIMIT` 20 | `_LIST_CHARS` 5500 | |
-| `push_log` | `DEFAULT_LIMIT` 20, `MAX_LIMIT` 100 | — | `MAX_DAYS` 30. |
+| `push_log` | `DEFAULT_LIMIT` 20, `MAX_LIMIT` 100 | `MAX_PAYLOAD_CHARS` 12000 | `MAX_DAYS` 30. |
 | `skills` index | `MAX_INDEX_SKILLS` 12 | `MAX_INDEX_CHARS` 800 | |
 | `memory` pinned block | `MAX_ACTIVE_MEMORIES` 20 | `MAX_MEMORY_BLOCK_CHARS` 1500 | Uncapped until 2026-08-26, which left the prompt head unpriceable. Sized ~7x the live store (3 active facts, 203 chars) so it should never bite; if it does, the WARNING names the dropped ids. |
-| `projects` | `MAX_DOC_TITLES` 40 | `DOC_CHARS` 2000 | **The two are not a pair** — see below. `DOC_CHARS` bounds the README and agent-instructions *bodies*; nothing bounds the titles. |
+| `projects` | `MAX_DOC_TITLES` 60 | `DOC_CHARS` 2000 | **The two are not a pair** — see below. `DOC_CHARS` bounds the README and agent-instructions *bodies*; nothing bounds the titles. |
 | `evaluate_app` | — | `_CONTENT_CHARS` 6000 | |
 | `evaluate_against` | — | `_LENS_CHARS` 12000, `_TARGET_CHARS` 16000, `_FETCH_CHARS` 20000 | Fetches 20000 because compaction loses 20-30%; fetching exactly 16000 would land under it. `_LENS_CHARS` is 12000, not the 8000 the docs once said. |
 | `research` | — | `_SNIPPET_CHARS` 400 | |
@@ -257,7 +260,7 @@ This is where most of the constants are. Nearly all follow the same shape.
 
 Not the context window. `project_scan` distils **one project per model call**, so
 project count never drives prompt size, and the biggest real prompt today is
-LocalLLMAgent's at ~5100 chars against a 32768-token `num_ctx`. Nothing here is
+LocalLLMAgent's at ~5100 chars against a 49152-token `num_ctx`. Nothing here is
 close to overflowing.
 
 What it guards is the **signal ratio inside that one prompt**. The model is asked
@@ -277,7 +280,7 @@ this repo, which is also the only repo that has ever tripped it (at 21, and agai
 at 32).
 
 **Known gap: the count cap has no char budget.** A title is a heading line copied
-whole (`_doc_titles`) with no per-title truncation, so 40 titles is 40 lines of
+whole (`_doc_titles`) with no per-title truncation, so 60 titles is 60 lines of
 unknown length, not a bounded number of characters — the exact shape this
 document's own preamble warns about. Real data makes it a remote risk (75 chars
 is the worst heading in the tree) and it has never fired, so it is recorded here
