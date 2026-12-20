@@ -338,7 +338,7 @@ def test_one_enormous_line_is_still_cut_rather_than_sent_whole():
 
 
 def test_the_full_summary_reaches_the_log_because_the_trim_promises_it(
-        fake_run, tmp_path, logger, caplog):
+        fake_run, worktree, logger, caplog):
     """Both halves of one promise: the comment says to look in the build log, so
     the build log must actually hold the untrimmed text."""
     long_summary = "\n".join(f"line {i}" for i in range(400))
@@ -346,7 +346,7 @@ def test_the_full_summary_reaches_the_log_because_the_trim_promises_it(
         {"result": long_summary, "total_cost_usd": 1.0, "num_turns": 3,
          "duration_ms": 1000, "is_error": False}))})
     with caplog.at_level(logging.INFO, logger="test_build_worker"):
-        build_worker.run_claude(tmp_path, "a prompt", logger)
+        build_worker.run_claude(worktree, "a prompt", logger)
     assert any(long_summary in r.getMessage() for r in caplog.records)
     assert "trimmed" in build_worker.report_text(
         {}, "b", Path("/tmp/wt"), "c", "t", {"summary": long_summary})

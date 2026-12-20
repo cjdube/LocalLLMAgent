@@ -638,6 +638,20 @@ def _block_mail_subscriber(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _block_launchctl(monkeypatch):
+    """Stop any test from reaching the real launchd. startup_recovery.start()
+    runs `launchctl kickstart`, which would start a live LaunchAgent on this
+    Mac; its tests stub start/launch_status per test, and this is the backstop
+    for a test that forgets."""
+    def _no_launchctl(*a, **k):
+        raise AssertionError(
+            "launchctl was called in a test without a stub — stub "
+            "tasks.startup_recovery.start / launch_status")
+    monkeypatch.setattr(_startup_recovery, "start", _no_launchctl)
+    monkeypatch.setattr(_startup_recovery, "_launchctl_output", _no_launchctl)
+
+
+@pytest.fixture(autouse=True)
 def _block_wiki_lint_subprocess(monkeypatch):
     """Stop any test from shelling out to the sibling lint repo.
 
