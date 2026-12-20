@@ -368,7 +368,7 @@ goal is uneven; here is the honest state.
 | `num_ctx` reached | `loop.py` compares reported `prompt_tokens` to `num_ctx` and logs a WARNING that the front of the prompt was likely truncated. |
 | `num_predict` reached | Compares `eval_tokens` to `num_predict` and logs a WARNING that the reply was cut off. Gemini's `MAX_TOKENS` finish reason mirrors it. |
 | Startup budget overflow | Logged **and pushed** to the phone at boot with both numbers and the fix. |
-| `MAX_TOOL_ITERATIONS` | Raises `RuntimeError`, naming the constant. Loud by design. |
+| `MAX_TOOL_ITERATIONS` | Logs a WARNING, then makes one last model call with no tools so the model must answer in words, and returns that answer with `"out_of_steps": True`. Raising threw away every tool result the turn had gathered. |
 | `MAX_GATED_PAUSES_PER_TURN` | The call is **not executed**, and the model gets a tool result saying so and telling it to answer in words. Logged at WARNING naming the tool and whether it was capped or a repeat. The user sees a normal reply rather than a fourth confirmation card. |
 | EDGAR page cap | Logs that the per-state safety bound was hit, so a truncated poll isn't mistaken for a quiet week. |
 | `daily_synthesis` empty response | Retries once and warns **even on success**, so the failure rate stays measurable. |

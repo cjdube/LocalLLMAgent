@@ -20,13 +20,16 @@ flip so you only send what you mean to.
 
 ## Selecting a backend
 
-Two environment variables in `config/.env`, resolved as
+Two settings, resolved as
 **explicit per-task override → global default → `ollama`**:
 
-- `WREN_LLM_BACKEND` — the global default for every model call. Unset (or
+- `WREN_LLM_BACKEND` — the global default for every model call, set on
+  `/settings` (Model → Backend). Unset (or
   `ollama`) keeps everything local. Set to `gemini` to route *all* calls
   (including chat and the background worker) to the cloud.
-- `WREN_<TASK_KEY>_BACKEND` — overrides the global for one task only. This is the
+- `WREN_<TASK_KEY>_BACKEND` — overrides the global for one task only. These
+  have no `/settings` row (their names are built at run time); set them in
+  `config/.env`. This is the
   recommended way to use the cloud: leave the global on `ollama` so chat and
   `bg_worker` stay local, and point just the heavy scheduled summarizers at the
   cloud, where quality matters most and latency is invisible.
@@ -64,8 +67,13 @@ pointing it at a cloud backend (by setting the global) is the riskiest switch.
 
 ## Applying a change
 
-`config/.env` is read only at process start, so an edit takes effect when each
-consumer next starts — there's nothing to reload live:
+The global backend, the frontier backend, the Gemini model, its output and
+thinking settings and the daily cloud cap are `/settings` rows marked live: a
+save applies on the next model call, with no restart — unless the same key is
+still in `config/.env`, which wins over the page (see [settings.md](settings.md)).
+
+`config/.env` (the per-task overrides and `GEMINI_API_KEY`) is read only at
+process start, so an edit there takes effect when each consumer next starts:
 
 - **Chat server** — restart it so it re-reads `.env`. It runs under launchd, so:
   `launchctl kickstart -k gui/$(id -u)/local.wren.wren`

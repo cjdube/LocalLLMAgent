@@ -10,7 +10,7 @@ suggests, he taps.
 1. **Sessions.** Each `### Claude · <Project> · <time>` block of the AI-chat log
    (`AI-Chat-Learnings-<date>.md`, written by ScribeJay) for the 7 days before
    the run, if it has `Learned` lines. Throwaway session folders and the
-   excluded subjects (`preferences.json`) are skipped. A session already
+   excluded subjects (`learnings.excluded_keywords` in `config/settings.json`) are skipped. A session already
    suggested (its `source` is in the nudge store) is not judged again.
 2. **Judge.** One tool-free call per session, thinking off. Reply:
    `SCORE / LESSON / HOOK / WHY`. A session needs 6 or more.

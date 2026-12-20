@@ -54,7 +54,7 @@ list: `confirm_set_for(origin)` says what pauses for a tap, and
 | --- | --- | --- | --- |
 | `"chat"` (default) | the user asking Wren, via `run_in_background` | every write (`CONSEQUENTIAL_TOOLS \| WRITE_TOOLS`) | `UNATTENDED_EXCLUDED_TOOLS` |
 | `"mail"` | `tasks/mail_watcher.py`, on a `Wren/Do` email | everything except `MAIL_JOB_SAFE_TOOLS` | `UNATTENDED_EXCLUDED_TOOLS` |
-| `"clickup"` | `tasks/clickup_watcher.py`, on a `wren/*` tag | every write (`CONSEQUENTIAL_TOOLS \| WRITE_TOOLS`) | the same, less `comment_on_clickup_task` |
+| `"clickup"` | `tasks/clickup_watcher.py`, on a `wren-*` tag | every write (`CONSEQUENTIAL_TOOLS \| WRITE_TOOLS`) | the same, less `comment_on_clickup_task` |
 
 Three design points worth keeping:
 
@@ -99,8 +99,9 @@ The approval push carries two ntfy action buttons (Approve / Deny) that POST to
 `/api/bg/resolve` on the chat server. Each button URL embeds an **HMAC-signed,
 time-limited token** (`agent/tools/background.py`, signed with `FLASK_SECRET_KEY`,
 ~1h expiry). The endpoint is token-authenticated rather than session-
-authenticated — it's the one mutating route reachable without the login cookie,
-because the phone's ntfy app calls it directly. Single-use falls out of the
+authenticated — one of the two mutating routes reachable without the login cookie
+(the other is `POST /api/nudges/act`, for nudge buttons), because the phone's ntfy
+app calls it directly. Single-use falls out of the
 state machine: `resolve_job` only acts on an `awaiting_approval` job, so a replay
 finds nothing to do. A real transition is acknowledged with a confirming push
 ("Approved" / "Denied"), since the ntfy buttons have no selected state of their

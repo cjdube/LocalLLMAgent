@@ -52,8 +52,8 @@ access logs than it needs to. The access log that does see it is filtered
 it backs the numbered buttons on a daily-synthesis nudge. Its token names one
 stored nudge and lives 7 days; single-use comes from the row's `done` stamp,
 checked and set under the store lock. The action is fixed in Python when the
-nudge is made — save fact-only notes to the wiki queue, or comment on one
-ClickUp item — so a leaked token can do only that one thing, once. Both actions
+nudge is made — comment the facts on one ClickUp ticket, or create one ticket
+in the Blog Space — so a leaked token can do only that one thing, once. Both actions
 can send data off this machine; see
 [Cloud backends widen the boundary](#cloud-backends-widen-the-boundary).
 

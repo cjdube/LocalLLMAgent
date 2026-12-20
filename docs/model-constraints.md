@@ -34,8 +34,7 @@ symptom points at parsing; the cause is budget.
 | thinking off | 3 of 3 | 5x faster |
 
 **Where thinking stays on:** only where the model must reason past what the
-prompt already contains — `evaluate_app`, `daily_synthesis`. Measure even
-there.
+prompt already contains — `evaluate_app`. Measure even there.
 
 **What "measure even there" turned up.** `daily_synthesis` kept thinking on for
 one call over its whole shortlist, and a retry for the empty replies. Over 117
@@ -46,7 +45,7 @@ loop. The fix (2026-11-12) was to make the judgement a template: one call per
 candidate, `think=False`, a 0-10 score and one line. 135 of 135 live replies
 parsed, and the scores agreed with the old judge's picks. When a thinking call
 keeps running out, check whether it can be split into template calls before
-raising the budget. [daily-synthesis.md](daily-synthesis.md#why-one-call-per-candidate)
+raising the budget. [daily-synthesis.md](daily-synthesis.md#why-one-call-per-pair-thinking-off)
 
 **"Analysis" is not the test.** This is the part that gets rationalized away.
 `evaluate_against` writes a judgement, which sounds like reasoning — but it
