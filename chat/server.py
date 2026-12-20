@@ -1170,6 +1170,8 @@ def chat_escalate():
     # estimate — the provider's own token count isn't returned to us here).
     prompt_tokens = sum(_message_chars(m) for m in working) // _CHARS_PER_TOKEN
     label = active_model_label(backend)
+    escalation = dict(request=request_text, local_reply=local_reply,
+                      prompt_tokens=prompt_tokens, backend=backend, model=label)
 
     tools = tools_for(loaded_groups.get(sid, set()))
     dispatch = {**DISPATCH, "load_tools": _make_load_tools(sid, tools)}
@@ -1189,9 +1191,7 @@ def chat_escalate():
             logger.info("chat escalate cancelled before its error was returned")
             return jsonify({"type": "cancelled"})
         logger.exception(f"chat escalate failed: {e}")
-        record_escalation(request=request_text, local_reply=local_reply,
-                          prompt_tokens=prompt_tokens, backend=backend, model=label,
-                          outcome=f"error:{e}")
+        _record_if_escalated(escalation, f"error:{e}")
         # 502: the local answer is untouched on screen — surface the failure, no
         # silent fallback to the reply the user just judged too weak.
         return jsonify({"error": f"the frontier model couldn't be reached ({e}). "
@@ -1204,9 +1204,7 @@ def chat_escalate():
                         pending_backend=backend):
         logger.info("chat escalate cancelled before its result was committed")
         return jsonify({"type": "cancelled"})
-    record_escalation(request=request_text, local_reply=local_reply,
-                      prompt_tokens=prompt_tokens, backend=backend, model=label,
-                      outcome="ok")
+    _record_if_escalated(escalation, "ok")
     if result["type"] == "confirm":
         return jsonify(_call_response(result))
     resp = _call_response(result)

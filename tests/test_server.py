@@ -2202,3 +2202,18 @@ def test_tailscale_user_header_is_ignored_from_a_direct_client(client):
                        headers={"Tailscale-User-Login": "fresh@example.com"},
                        environ_base=direct)
     assert resp.status_code == 429
+
+
+def test_escalate_answer_survives_a_failed_audit_write(auth_client, monkeypatch, frontier_configured):
+    """The frontier turn is already committed when the audit row is written; a
+    disk error there must log, not turn the good answer into a 500."""
+    _seed_completed_turn()
+    monkeypatch.setattr(srv, "advance", _frontier_advance())
+
+    def disk_full(**_):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(srv, "record_escalation", disk_full)
+    resp = auth_client.post("/chat/escalate")
+    assert resp.status_code == 200
+    assert resp.get_json()["text"] == "strong frontier answer"
