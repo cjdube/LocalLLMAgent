@@ -196,6 +196,10 @@ def _gemini_chat(
         cfg_kwargs["tools"] = [_tools_to_gemini(tools)]
     gen_config = types.GenerateContentConfig(**cfg_kwargs)
 
+    # Same default as _ollama_chat: with no bound, a stalled stream yields no
+    # chunk, so should_cancel is never consulted and the turn hangs for good.
+    if timeout is None:
+        timeout = float(config.getenv("OLLAMA_TIMEOUT", "300"))
     client = _gemini_client(timeout=timeout)
     content_parts: list[str] = []
     tool_calls: list[dict] = []

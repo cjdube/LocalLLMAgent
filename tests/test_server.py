@@ -1759,8 +1759,9 @@ def _frontier_advance(text="strong frontier answer"):
     assistant turn and returns it. Accepts `backend` — the escalation path passes
     it, unlike the local-turn doubles elsewhere in this file."""
     def fake(messages, tools, dispatch, confirm_before=frozenset(), logger=None,
-             should_cancel=None, backend=None, **_):
+             should_cancel=None, backend=None, timeout=None, **_):
         fake.backend = backend
+        fake.timeout = timeout
         messages.append({"role": "assistant", "content": text})
         return {"type": "final", "text": text}
     return fake
@@ -1815,6 +1816,9 @@ def test_escalate_runs_on_the_frontier_backend(auth_client, monkeypatch, frontie
     monkeypatch.setattr(srv, "advance", fake)
     auth_client.post("/chat/escalate")
     assert fake.backend == "gemini"  # advance() was told to use the frontier backend
+    # ...with the chat bound, like a local turn: a stalled stream must not hold
+    # the session's turn slot (and 409 every later turn) forever.
+    assert fake.timeout == srv.CHAT_MODEL_TIMEOUT
 
 
 def test_escalate_with_nothing_to_redo_is_400(auth_client, frontier_configured):

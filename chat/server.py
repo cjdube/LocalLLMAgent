@@ -1178,6 +1178,7 @@ def chat_escalate():
     try:
         result = advance(working, tools, dispatch, confirm_before=WRITE_TOOLS,
                          stateful_tools=WRITE_TOOLS, backend=backend,
+                         timeout=CHAT_MODEL_TIMEOUT,
                          logger=logger, should_cancel=cancel.is_set)
     except TurnCancelled:
         _finish_turn(sid, cancel)

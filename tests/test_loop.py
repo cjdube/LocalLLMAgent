@@ -543,6 +543,22 @@ def test_gemini_backend_reassembles_text_and_tool_calls(monkeypatch):
         {"function": {"name": "search_web", "arguments": {"query": "x"}}}]
 
 
+def test_gemini_call_with_no_timeout_still_gets_a_bound(monkeypatch):
+    """A stalled stream yields no chunk, so should_cancel never runs: the HTTP
+    timeout is the only thing that ends it. None must not mean unbounded."""
+    monkeypatch.setenv("OLLAMA_TIMEOUT", "77")
+    seen = {}
+    client = _FakeGeminiClient([[_FakeChunk(parts=[_FakePart(text="hi")])]], {})
+
+    def fake_client(timeout=None):
+        seen["timeout"] = timeout
+        return client
+
+    monkeypatch.setattr(gemini_backend, "_gemini_client", fake_client)
+    loop._gemini_chat([{"role": "user", "content": "hey"}], tools=[])
+    assert seen["timeout"] == 77.0
+
+
 def test_gemini_captures_thought_signature_on_tool_calls(monkeypatch):
     # Thinking models stamp each functionCall with an opaque thought_signature; it
     # must be carried through the canonical shape (base64, to stay JSON-serializable)
