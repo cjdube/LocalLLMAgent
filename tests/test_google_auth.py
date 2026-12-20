@@ -82,3 +82,90 @@ def test_reset_service_on_an_uncached_api_just_builds_one(monkeypatch):
     monkeypatch.setattr(ga, "build", lambda api, version, http=None: "fresh")
 
     assert ga.reset_service("gmail", "v1") == "fresh"
+
+
+# --- token file: cross-process lock + atomic 0600 write ---------------------
+
+import fcntl
+import json
+import os
+import stat
+from datetime import datetime, timedelta, timezone
+
+from google.oauth2.credentials import Credentials
+
+
+def _token_json(token, expiry):
+    return {
+        "token": token, "refresh_token": "refresh", "client_id": "id",
+        "client_secret": "secret", "scopes": ga.SCOPES,
+        "expiry": expiry.strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+
+
+@pytest.fixture
+def token_file(tmp_path, monkeypatch):
+    path = tmp_path / "google_token.json"
+    monkeypatch.setenv("GOOGLE_TOKEN_PATH", str(path))
+    monkeypatch.setenv("GOOGLE_CREDENTIALS_PATH", str(tmp_path / "absent.json"))
+    monkeypatch.setattr(ga, "_CACHED_CREDS", None)
+    return path
+
+
+_PAST = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=1)
+_FUTURE = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(hours=1)
+
+
+def test_refresh_replaces_the_token_file_whole_and_owner_only(token_file, monkeypatch):
+    """The refreshed token lands as a new file swapped in (a reader never sees a
+    half-written one) that only the owner can read — even when the old file
+    had looser permissions."""
+    token_file.write_text(json.dumps(_token_json("old", _PAST)))
+    os.chmod(token_file, 0o644)
+    before = os.stat(token_file).st_ino
+
+    def fake_refresh(self, request):
+        self.token, self.expiry = "new", _FUTURE
+    monkeypatch.setattr(Credentials, "refresh", fake_refresh)
+
+    assert ga.get_credentials().token == "new"
+    assert os.stat(token_file).st_ino != before
+    assert stat.S_IMODE(os.stat(token_file).st_mode) == 0o600
+    assert json.loads(token_file.read_text())["token"] == "new"
+
+
+def test_refresh_holds_the_cross_process_lock(token_file, monkeypatch):
+    """A second process must not be able to refresh at the same time: while
+    this one refreshes, the token's sidecar flock is taken."""
+    token_file.write_text(json.dumps(_token_json("old", _PAST)))
+    held = {}
+
+    def fake_refresh(self, request):
+        fd = os.open(f"{token_file}.lock", os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            held["locked"] = False
+        except BlockingIOError:
+            held["locked"] = True
+        finally:
+            os.close(fd)
+        self.token, self.expiry = "new", _FUTURE
+    monkeypatch.setattr(Credentials, "refresh", fake_refresh)
+
+    ga.get_credentials()
+    assert held == {"locked": True}
+
+
+def test_a_token_another_process_refreshed_is_adopted_not_refreshed_again(
+        token_file, monkeypatch):
+    """This process's cached token expired, but another process already wrote a
+    fresh one while this one waited for the lock: use it, no second refresh."""
+    stale = Credentials.from_authorized_user_info(_token_json("stale", _PAST), ga.SCOPES)
+    monkeypatch.setattr(ga, "_CACHED_CREDS", stale)
+    token_file.write_text(json.dumps(_token_json("fresh", _FUTURE)))
+
+    def no_refresh(self, request):
+        raise AssertionError("refreshed a token another process already refreshed")
+    monkeypatch.setattr(Credentials, "refresh", no_refresh)
+
+    assert ga.get_credentials().token == "fresh"

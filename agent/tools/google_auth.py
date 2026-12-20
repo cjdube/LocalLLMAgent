@@ -17,6 +17,7 @@ config/google_token.json and re-running this module once — a cached token is
 locked to the scopes it was originally consented to.
 """
 
+import json
 import os
 import threading
 from pathlib import Path
@@ -29,6 +30,7 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 
 from agent import config
+from agent.store import atomic_write_json, locked
 
 _ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -86,46 +88,62 @@ def get_credentials() -> Credentials:
         # Cloud Console) and defaults to a world-readable 0644 — unlike every
         # other secret file in config/, which is 0600. Tighten it to owner-only
         # on read so a re-download can't silently leave it group/world-readable,
-        # matching the token_path.write_text() below that already chmods 0o600.
+        # matching the token file, which atomic_write_json() creates 0600.
         if creds_path.exists():
             try:
                 os.chmod(creds_path, 0o600)
             except OSError:
                 pass
 
-        creds = _CACHED_CREDS
-        if creds is None and token_path.exists():
-            creds = Credentials.from_authorized_user_file(str(token_path), SCOPES)
+        # _LOCK only covers this process; the chat server, the mail watcher and
+        # every scheduled task share this file, so the read-refresh-write is
+        # also held under a cross-process flock.
+        with locked(token_path):
+            return _load_or_refresh(creds_path, token_path)
 
-        if not creds or not creds.valid:
-            if creds and creds.expired and creds.refresh_token:
-                creds.refresh(Request())
-            else:
-                if not creds_path.exists():
-                    raise FileNotFoundError(
-                        f"Missing {creds_path}. Download an OAuth client (Desktop app) JSON from "
-                        "Google Cloud Console and save it there — see agent/tools/google_auth.py docstring."
-                    )
-                flow = InstalledAppFlow.from_client_secrets_file(str(creds_path), SCOPES)
-                # Force the account chooser (prompt=select_account) so consent
-                # can't silently bind to whatever account the browser happens to
-                # be defaulted to — a wrong default grants Wren someone else's
-                # calendar and mailbox.
-                # GOOGLE_OAUTH_PORT pins the loopback listener. It matters
-                # because this mini is headless and consent is done from the
-                # Windows laptop over SSH: the browser resolves "localhost" to
-                # the laptop, so the callback only lands if an `ssh -L` tunnel
-                # forwards that port here — and a tunnel needs a port known in
-                # advance. Default 0 keeps the random-port behavior for anyone
-                # sitting at a machine with its own browser.
-                port = int(config.getenv("GOOGLE_OAUTH_PORT", "0"))
-                creds = flow.run_local_server(port=port, prompt="select_account")
-            token_path.write_text(creds.to_json())
-            # Contains a refresh token — keep it readable only by the owner.
-            os.chmod(token_path, 0o600)
 
-        _CACHED_CREDS = creds
-        return creds
+def _load_or_refresh(creds_path: Path, token_path: Path) -> Credentials:
+    """Body of get_credentials(), run under both locks."""
+    global _CACHED_CREDS
+    creds = _CACHED_CREDS
+    # Re-read the file even when a token is cached: another process may have
+    # refreshed it while this one waited for the lock, and adopting that token
+    # skips a second refresh and a second write.
+    if token_path.exists():
+        on_disk = Credentials.from_authorized_user_file(str(token_path), SCOPES)
+        if creds is None or on_disk.valid:
+            creds = on_disk
+
+    if not creds or not creds.valid:
+        if creds and creds.expired and creds.refresh_token:
+            creds.refresh(Request())
+        else:
+            if not creds_path.exists():
+                raise FileNotFoundError(
+                    f"Missing {creds_path}. Download an OAuth client (Desktop app) JSON from "
+                    "Google Cloud Console and save it there — see agent/tools/google_auth.py docstring."
+                )
+            flow = InstalledAppFlow.from_client_secrets_file(str(creds_path), SCOPES)
+            # Force the account chooser (prompt=select_account) so consent
+            # can't silently bind to whatever account the browser happens to
+            # be defaulted to — a wrong default grants Wren someone else's
+            # calendar and mailbox.
+            # GOOGLE_OAUTH_PORT pins the loopback listener. It matters
+            # because this mini is headless and consent is done from the
+            # Windows laptop over SSH: the browser resolves "localhost" to
+            # the laptop, so the callback only lands if an `ssh -L` tunnel
+            # forwards that port here — and a tunnel needs a port known in
+            # advance. Default 0 keeps the random-port behavior for anyone
+            # sitting at a machine with its own browser.
+            port = int(config.getenv("GOOGLE_OAUTH_PORT", "0"))
+            creds = flow.run_local_server(port=port, prompt="select_account")
+        # Temp file + os.replace: a concurrent reader never sees a torn file, a
+        # crash mid-write never leaves one, and mkstemp creates it 0600 so the
+        # refresh token is never briefly group/world-readable.
+        atomic_write_json(token_path, json.loads(creds.to_json()))
+
+    _CACHED_CREDS = creds
+    return creds
 
 
 def build_service(api: str, version: str):
