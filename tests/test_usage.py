@@ -219,3 +219,13 @@ def test_the_cache_invalidates_when_a_row_is_appended(ledger_dir):
         fh.write(json.dumps(row()) + "\n")
     # No cache clear here on purpose — the (mtime, size) signature must notice.
     assert usage.summarize(7, now=NOW)["totals"]["calls"] == 2
+
+
+def test_the_cache_holds_one_snapshot_per_window_not_one_per_hour(ledger_dir):
+    """The chat server runs for weeks. Keyed by the hour, every hour /activity
+    was viewed kept another full row list alive until a restart."""
+    write_ledger(ledger_dir / "usage.jsonl", [row()])
+    usage._CACHE.clear()
+    for h in range(50):
+        usage.read_rows(7, now=NOW + timedelta(hours=h))
+    assert len(usage._CACHE) == 1

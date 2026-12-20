@@ -38,7 +38,9 @@ _AGENT_TITLES = {"wren": "Wren", "scribejay": "ScribeJay", "wiki": "Wiki"}
 # parse_runs has, so it gets the same treatment: cache on the files' (mtime,
 # size), which invalidates for free the moment any agent appends a row. The lock
 # is because the chat server runs Flask threaded.
-_CACHE: dict[str, tuple] = {}
+# Keyed by `days` alone, with the hour folded into the stored signature: keyed
+# by the hour, a long-running server kept one full row list per hour viewed.
+_CACHE: dict[int, tuple] = {}
 _CACHE_LOCK = threading.Lock()
 
 
@@ -108,10 +110,9 @@ def read_rows(days: int = 7, now: datetime | None = None) -> list[dict]:
     """Every model call from every agent in the last `days`, oldest first."""
     paths = _ledger_paths()
     cutoff = ((now or datetime.now()) - timedelta(days=days)).isoformat(timespec="seconds")
-    key = f"{days}:{cutoff[:13]}"
-    sig = _signature(paths)
+    sig = (_signature(paths), cutoff[:13])
     with _CACHE_LOCK:
-        hit = _CACHE.get(key)
+        hit = _CACHE.get(days)
         if hit and hit[0] == sig:
             return hit[1]
     rows = []
@@ -119,7 +120,7 @@ def read_rows(days: int = 7, now: datetime | None = None) -> list[dict]:
         rows.extend(_read_ledger(agent, path, cutoff))
     rows.sort(key=lambda r: r.get("ts") or "")
     with _CACHE_LOCK:
-        _CACHE[key] = (sig, rows)
+        _CACHE[days] = (sig, rows)
     return rows
 
 
