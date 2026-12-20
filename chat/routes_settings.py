@@ -103,6 +103,12 @@ def _validate(values: dict, sections: dict) -> dict:
     return errors
 
 
+def _applies(name: str) -> str | None:
+    """When a changed key or preference section takes effect."""
+    row = schema.by_key(name)
+    return row.applies if row else schema.SECTION_APPLIES.get(name)
+
+
 @settings_bp.route("/api/settings", methods=["POST"])
 def api_save_settings():
     """Validate everything, then write once.
@@ -146,10 +152,8 @@ def api_save_settings():
 
     return jsonify({
         "changed": changed,
-        "restart_required": [k for k in changed
-                             if (row := schema.by_key(k)) and row.applies == "restart"],
-        "next_run_only": [k for k in changed
-                          if (row := schema.by_key(k)) and row.applies == "next_run"],
+        "restart_required": [k for k in changed if _applies(k) == "restart"],
+        "next_run_only": [k for k in changed if _applies(k) == "next_run"],
         "restart_command": schema.RESTART_COMMAND,
         "warnings": list(config.STARTUP_WARNINGS),
     })

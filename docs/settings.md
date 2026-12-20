@@ -160,6 +160,12 @@ validator's own sentence before anything is written, and the page shows that
 sentence against the section it came from. Bad JSON is caught in the browser,
 so a stray comma costs no round trip.
 
+When a saved section takes effect comes from `schema.SECTION_APPLIES`, the
+section's stand-in for a row's `applies`. `persona`, `morning_brief` and
+`job_search` need a chat-server restart, because modules the server loads read
+them once at import (the name is baked into tool descriptions). `learnings`
+applies on the next scheduled run. `sports` and `projects` are read at call time.
+
 `validate_section` lives in `agent/schema.py`, beside the table of section
 names, and `agent/prefs.py` re-exports it. It sits there so that
 `config.set_preference` can run it on **every** save, from any caller. It used

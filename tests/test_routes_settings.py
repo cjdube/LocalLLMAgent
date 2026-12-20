@@ -294,3 +294,16 @@ def test_a_rejected_save_logs_the_field_names_not_the_values(client, store, capl
         client.post("/api/settings", json={"values": {"OLLAMA_NUM_CTX": "banana-42"}})
     assert "OLLAMA_NUM_CTX" in caplog.text
     assert "banana-42" not in caplog.text
+
+
+def test_a_section_read_at_import_asks_for_a_restart(client, store):
+    """The user's name is baked into tool descriptions when the chat server
+    imports them, so a persona save is not live; saying it was would leave the
+    old name in place with no hint why. Sports is read at call time."""
+    persona = dict(schema.STRUCTURED_DEFAULTS["persona"], user_name="Someone Else")
+    teams = {"teams": [{"league": "mlb", "id": "2", "name": "Red Sox"}]}
+    body = client.post("/api/settings", json={
+        "preferences": {"persona": persona, "sports": teams}}).get_json()
+    assert body["restart_required"] == ["persona"]
+    assert "sports" not in body["next_run_only"]
+    assert set(schema.SECTION_APPLIES) <= set(schema.PREFERENCE_SECTIONS)

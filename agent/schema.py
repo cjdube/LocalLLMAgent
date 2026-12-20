@@ -763,6 +763,19 @@ PREFERENCE_SECTIONS = (
     "sports", "learnings", "job_search",
 )
 
+# When a saved section takes effect, for /settings to say so — the same job a
+# Setting row's `applies` does for a flat key. Read once at import by a module
+# the chat server loads (the name is baked into tool descriptions; the brief and
+# the digest run in-process via brief_dispatch / digest_dispatch) means restart;
+# read once at import by scheduled tasks only means next_run. A section missing
+# here is read at call time (sports, projects) or by nothing here (calendar).
+SECTION_APPLIES = {
+    "persona": "restart",
+    "morning_brief": "restart",
+    "job_search": "restart",
+    "learnings": "next_run",
+}
+
 
 def _strip_comments(value):
     """Drop every _comment key, at any depth, from a loaded template."""
