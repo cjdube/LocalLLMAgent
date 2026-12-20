@@ -106,9 +106,10 @@ def estimate_cost(backend: str, model: str, prompt_tokens, output_tokens) -> flo
 
 
 def _prune_if_large(path: Path) -> None:
-    """Drop rows older than the retention window once the file gets big.
+    """Drop rows older than the retention window once the file gets big, then
+    the oldest rows until it is under 80% of the cap.
 
-    Size is the trigger and age is the rule, on purpose. Checking the size is
+    Size is the trigger and age is the first rule, on purpose. Checking the size is
     one stat() on every call; rewriting a 5MB file is not, so a busy day pays
     the rewrite about once and a quiet one never pays it at all. Callers hold
     the lock.
@@ -132,6 +133,16 @@ def _prune_if_large(path: Path) -> None:
                 continue
             if not ts or ts >= cutoff:
                 kept.append(line)
+    # Age alone cannot bound the file: a busy 90 days can outgrow the cap, and
+    # then every call re-read and rewrote it. Drop the oldest rows down to 80%
+    # of the cap so the next call is back under it; the newest row always stays.
+    size = sum(len(line.encode("utf-8")) for line in kept)
+    target = int(_max_bytes() * 0.8)
+    drop = 0
+    while size > target and drop < len(kept) - 1:
+        size -= len(kept[drop].encode("utf-8"))
+        drop += 1
+    kept = kept[drop:]
     # Same shape as agent/store.py:atomic_write_json — a dot-prefixed mkstemp
     # beside the target, replaced into place, and unlinked if anything throws.
     # `path.with_suffix(".jsonl.tmp")` left a visible, untracked, multi-megabyte

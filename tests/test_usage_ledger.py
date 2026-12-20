@@ -142,11 +142,12 @@ def test_old_rows_are_dropped_once_the_file_is_large(monkeypatch):
     monkeypatch.setenv("WREN_USAGE_RETENTION_DAYS", "30")
     # Seed one ancient row and one recent one by hand, then trip the size cap.
     ul.LEDGER_PATH.parent.mkdir(parents=True, exist_ok=True)
+    # The old row alone trips the cap; what is left after it goes fits.
     ul.LEDGER_PATH.write_text(
-        json.dumps({"ts": "2020-01-01T00:00:00", "model": "old"}) + "\n"
+        json.dumps({"ts": "2020-01-01T00:00:00", "model": "old", "pad": "x" * 5000}) + "\n"
         + json.dumps({"ts": "2999-01-01T00:00:00", "model": "new"}) + "\n",
         encoding="utf-8")
-    monkeypatch.setenv("WREN_USAGE_MAX_BYTES", "1")   # anything non-empty is "large"
+    monkeypatch.setenv("WREN_USAGE_MAX_BYTES", "4000")
     ul.record("wren", "wren", "ollama", "just-written", prompt_tokens=1)
     models = [r.get("model") for r in rows()]
     assert "old" not in models          # aged out
@@ -158,9 +159,10 @@ def test_a_row_with_no_timestamp_is_kept(monkeypatch):
     # "I can't tell how old this is" is not evidence that it is old.
     ul.LEDGER_PATH.parent.mkdir(parents=True, exist_ok=True)
     ul.LEDGER_PATH.write_text(
-        json.dumps({"model": "no-ts"}) + "\n" + "not json at all\n",
+        json.dumps({"ts": "2020-01-01T00:00:00", "pad": "x" * 5000}) + "\n"
+        + json.dumps({"model": "no-ts"}) + "\n" + "not json at all\n",
         encoding="utf-8")
-    monkeypatch.setenv("WREN_USAGE_MAX_BYTES", "1")
+    monkeypatch.setenv("WREN_USAGE_MAX_BYTES", "4000")
     ul.record("wren", "wren", "ollama", "m", prompt_tokens=1)
     text = ul.LEDGER_PATH.read_text(encoding="utf-8")
     assert "no-ts" in text
@@ -232,3 +234,19 @@ def test_cloud_spend_today_sums_only_todays_cloud_rows():
 
 def test_cloud_spend_today_is_zero_with_no_ledger():
     assert ul.cloud_spent_today() == 0.0
+
+
+def test_a_ledger_too_big_inside_the_window_is_cut_to_the_cap(monkeypatch):
+    """Every row is recent, so age drops nothing. Without a size rule the file
+    stayed over the cap and every model call re-read and rewrote all of it."""
+    ul.LEDGER_PATH.parent.mkdir(parents=True, exist_ok=True)
+    fresh = json.dumps({"ts": "2999-01-01T00:00:00", "pad": "x" * 100}) + "\n"
+    ul.LEDGER_PATH.write_text(fresh * 30, encoding="utf-8")
+    monkeypatch.setenv("WREN_USAGE_MAX_BYTES", "2000")
+    ul.record("wren", "wren", "ollama", "just-written", prompt_tokens=1)
+    size = ul.LEDGER_PATH.stat().st_size
+    assert size <= 2000 * 0.8
+    assert rows()[-1].get("model") == "just-written"
+    # Back under the cap, so the next call is one stat(), not a rewrite.
+    ul.record("wren", "wren", "ollama", "next", prompt_tokens=1)
+    assert ul.LEDGER_PATH.stat().st_size > size
