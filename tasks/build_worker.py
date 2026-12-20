@@ -148,21 +148,23 @@ def _git(args: list, cwd: Path) -> subprocess.CompletedProcess:
                           text=True, timeout=GIT_TIMEOUT_S)
 
 
+def job_paths(job: dict) -> tuple:
+    """(branch, worktree) for a job. The branch name carries the job id as well
+    as the title slug: two runs of the same Task must not collide, and a build
+    retried after a failure is a different branch the user can compare."""
+    name = f"{slug(job['title'])}-{job['id']}"
+    return f"wren-build/{name}", _worktree_root() / name
+
+
 def create_worktree(job: dict, logger) -> dict:
     """A fresh worktree on a fresh branch off main. Returns
     {worktree, branch, base_sha} or {"error": ...}.
-
-    The branch name carries the job id as well as the title slug: two runs of
-    the same Task must not collide, and a build retried after a failure is a
-    different branch the user can compare against the first.
     """
     repo = _repo_root()
     if not (repo / ".git").exists():
         return {"error": f"no git repository at {repo}"}
 
-    name = f"{slug(job['title'])}-{job['id']}"
-    branch = f"wren-build/{name}"
-    worktree = _worktree_root() / name
+    branch, worktree = job_paths(job)
     if worktree.exists():
         return {"error": f"worktree path already exists: {worktree}"}
     worktree.parent.mkdir(parents=True, exist_ok=True)
@@ -516,6 +518,16 @@ def _report_back(job: dict, text: str, title_line: str, logger) -> None:
 # ---- the job ---------------------------------------------------------------
 
 def run_job(job: dict, logger) -> None:
+    # Claim before touching git. Made the other way round, a second worker that
+    # saw the same pending job hit "worktree path already exists" while the
+    # first was still creating it, and failed the first worker's live build.
+    branch, worktree = job_paths(job)
+    if not build_queue.mark_running(job["id"], branch, str(worktree)):
+        # Another worker claimed it between next_pending and here. Leave its
+        # worktree alone and say nothing: the other run will report.
+        logger.info(f"job {job['id']} was claimed by another run; standing down")
+        return
+
     made = create_worktree(job, logger)
     if "error" in made:
         build_queue.mark_failed(job["id"], made["error"])
@@ -524,11 +536,6 @@ def run_job(job: dict, logger) -> None:
         return
 
     worktree, branch, base_sha = made["worktree"], made["branch"], made["base_sha"]
-    if not build_queue.mark_running(job["id"], branch, str(worktree)):
-        # Another worker claimed it between next_pending and here. Leave its
-        # worktree alone and say nothing: the other run will report.
-        logger.info(f"job {job['id']} was claimed by another run; standing down")
-        return
 
     before = shared_state()
     claude = run_claude(worktree, build_prompt(job, worktree, branch), logger)
@@ -575,9 +582,8 @@ def _dry_run() -> int:
     if job is None:
         print("no pending build jobs")
         return 0
-    name = f"{slug(job['title'])}-{job['id']}"
-    worktree = _worktree_root() / name
-    branch = f"wren-build/{name}"
+    branch, worktree = job_paths(job)
+    name = worktree.name
     print(f"--- job {job['id']}: {job['title']} ---\n")
     print(f"repo:     {_repo_root()}\nworktree: {worktree}\nbranch:   {branch}\n")
     print("--- settings ---")

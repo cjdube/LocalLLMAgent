@@ -512,7 +512,7 @@ def test_a_failed_build_still_reports(queued, monkeypatch, reported, logger):
     assert "claude exited 1" in reported.comments[0][1]
 
 
-def test_a_worktree_that_cannot_be_made_reports_and_never_claims_the_job(
+def test_a_worktree_that_cannot_be_made_fails_the_job_and_reports(
         monkeypatch, reported, logger, tmp_path):
     build_queue.enqueue("86bb", "Add up-arrow recall", "## Plan\n", "a.md")
     monkeypatch.setattr(build_worker, "create_worktree",
@@ -520,7 +520,6 @@ def test_a_worktree_that_cannot_be_made_reports_and_never_claims_the_job(
     build_worker.run_job(build_queue.next_pending(), logger)
     stored = build_queue.list_jobs()[0]
     assert stored["status"] == "failed"
-    assert stored["branch"] is None
     assert "no git repository" in reported.comments[0][1]
 
 
@@ -535,6 +534,22 @@ def test_a_job_claimed_by_another_run_is_left_alone(queued, monkeypatch, reporte
     build_worker.run_job(job, logger)
     assert calls == []
     assert reported.pushes == []
+
+
+def test_a_job_claimed_mid_setup_is_not_failed_by_the_loser(monkeypatch, reported, logger):
+    """The race: the winner has claimed and is still running `git worktree add`
+    when a second worker arrives with the same job. The loser must stand down
+    before touching git, not hit "path already exists" and fail the live build."""
+    build_queue.enqueue("86bb", "Add up-arrow recall", "## Plan\n", "a.md")
+    job = build_queue.next_pending()
+    made = []
+    monkeypatch.setattr(build_worker, "create_worktree",
+                        lambda job, logger: made.append(1) or {"error": "worktree path already exists"})
+    build_queue.mark_running(job["id"], "wren-build/x", "/tmp/x")  # the winner
+    build_worker.run_job(job, logger)                               # the loser
+    assert made == []
+    assert build_queue.list_jobs()[0]["status"] == "running"
+    assert reported.pushes == [] and reported.comments == []
 
 
 def test_a_git_violation_survives_into_the_report(queued, monkeypatch, reported, logger):
