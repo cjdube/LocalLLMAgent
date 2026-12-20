@@ -383,6 +383,14 @@ def _finish_turn(sid: str, cancel: threading.Event, *, history: list | None = No
         return owns_slot and not was_reset and not cancelled
 
 
+def _touch_session(sid: str) -> None:
+    """Stamp a session active. Under the registry lock because
+    _evict_idle_sessions iterates the dict under it, and a new session's key
+    inserted mid-iteration raised "dictionary changed size during iteration"."""
+    with _turn_registry_lock:
+        _session_last_active[sid] = time.time()
+
+
 def _evict_idle_sessions() -> None:
     cutoff = time.time() - SESSION_IDLE_EVICT_S
     with _turn_registry_lock:
@@ -1007,7 +1015,7 @@ def chat():
                             "escalate_to": active_model_label(escalation_backend())})
 
     _evict_idle_sessions()
-    _session_last_active[sid] = time.time()
+    _touch_session(sid)
     history = conversations.setdefault(sid, [])
 
     # If a write action was awaiting confirmation and the user sent a new
@@ -1095,7 +1103,7 @@ def chat_confirm():
     # turn on the same frontier backend rather than dropping back to local.
     backend = pending_backends.pop(sid, None)
 
-    _session_last_active[sid] = time.time()
+    _touch_session(sid)
     history = conversations.setdefault(sid, [])
     # Resolve first (this answers the paused tool_call), then checkpoint — so a
     # rollback in _run_turn never strips the tool result and re-orphans that
@@ -1160,7 +1168,7 @@ def chat_escalate():
             return jsonify({"type": "cancelled"})
         return jsonify({"error": "nothing to redo yet"}), 400
 
-    _session_last_active[sid] = time.time()
+    _touch_session(sid)
     request_text = history[last_user].get("content") or ""
     local_reply = _local_reply_text(history, last_user)
     # Work on a copy truncated to the user request — advance() appends onto this,

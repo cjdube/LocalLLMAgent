@@ -2217,3 +2217,24 @@ def test_escalate_answer_survives_a_failed_audit_write(auth_client, monkeypatch,
     resp = auth_client.post("/chat/escalate")
     assert resp.status_code == 200
     assert resp.get_json()["text"] == "strong frontier answer"
+
+
+def test_touching_a_session_holds_the_registry_lock(monkeypatch):
+    """_evict_idle_sessions walks _session_last_active under this lock; a write
+    outside it can resize the dict mid-walk under Flask's threaded server."""
+    held = []
+
+    class _SpyLock:
+        def __enter__(self):
+            held.append(True)
+
+        def __exit__(self, *a):
+            held.pop()
+
+    monkeypatch.setattr(srv, "_turn_registry_lock", _SpyLock())
+    seen = {}
+    monkeypatch.setattr(srv, "_session_last_active",
+                        type("D", (dict,), {"__setitem__": lambda self, k, v:
+                                            seen.update(locked=bool(held))})())
+    srv._touch_session("s1")
+    assert seen == {"locked": True}
