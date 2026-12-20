@@ -40,6 +40,7 @@ Repeating the item without one is noise.
 | The mail watcher records a failure before it pushes the alert | Accepted (2026-10-14) | It loses one alert only if ntfy and email are both down. The 08:00 `log_inspector` rollup still reports it. |
 | `log_inspector` alerts on a failure that was already fixed | Accepted (2026-07-26) | The alert is true: something did break inside the 24-hour window. |
 | Old `token=` values in `logs/wren.launchd.log` | Left on purpose (2026-12-03) | Logging them was fixed. The logged values were single-use or expired within an hour, so they are spent. |
+| `agent/nudge_actions.py:perform()` holds the store lock across the ClickUp call | Deliberate | A double tap must not create two tickets. The code comment says so. |
 | ntfy pushes carry signed action keys | Checked (2026-12-03) | The self-hosted topic refuses anonymous reads (403), and the publish token cannot read. |
 
 ## Deferred: real, with a trigger to act
@@ -49,6 +50,8 @@ Repeating the item without one is noise.
 | `get_events_in_range` does not page past 250 events | A wide calendar range is needed in a tool answer. |
 | `memory.recall()` needs the whole query as one substring | The memory store grows enough for missed recalls to show. |
 | Vault scans and `git` calls on request threads (`/wiki/review`, `/api/vault_health`) | A page feels slow, after it has been timed. |
+| `chat/insights.py` holds `_RUNS_CACHE_LOCK` / `_TASKS_CACHE_LOCK` while it reads logs | The dashboard feels slow, after it has been timed. With one user nothing queues behind these locks. |
+| `tests/test_conftest.py` asserts only 6 of the redirected `config/` stores; `PLUGINS_PATH` is redirected per file | `tests/conftest.py` next changes. `PLUGINS_PATH` is only read by Wren's code, so a test cannot damage it. |
 | The Blog ticket list in the `blog_spotter` prompt has no cap | The Blog Space nears a few hundred tickets. The limit is near 800 at the live `num_ctx`. |
 | Two jobs at Sunday 20:00; `starred_blurbs` fetches missing READMEs again each week | The Sunday logs show GitHub rate-limit errors. |
 | `agent/migrate_settings.py` rewrites `config/.env` in place | The migration has to run again. It makes a backup first. |
