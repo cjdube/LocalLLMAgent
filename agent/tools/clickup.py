@@ -42,10 +42,12 @@ Key resolution order: --api-key arg > config/.env file > CLICKUP_API_TOKEN env v
 """
 
 import argparse
+import ipaddress
 import re
+import socket
 import sys
 from datetime import date, datetime, timedelta
-from urllib.parse import quote
+from urllib.parse import quote, urljoin, urlparse
 from zoneinfo import ZoneInfo
 
 import requests
@@ -983,6 +985,34 @@ _MAX_ATTACHMENT_BYTES = 400_000
 # happening. Checking Content-Length alone trusts a header the sender chose.
 _ATTACHMENT_CHUNK = 64 * 1024
 
+# The attachment host redirects (to id.app.clickup.com, seen 2026-12-20), so
+# redirects are followed — by hand, each hop re-checked, at most this many.
+_MAX_ATTACHMENT_REDIRECTS = 5
+
+
+def _resolve(host: str) -> list:
+    """Every address `host` resolves to. Its own function so tests stub DNS."""
+    return [info[4][0] for info in socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)]
+
+
+def _refuse_hop(url: str) -> str | None:
+    """Why this hop must not be fetched, or None. https only, and every address
+    the host resolves to must be public: a redirect to 127.0.0.1, the LAN or the
+    tailnet (100.64/10) would reach the chat server, Ollama or a game API.
+    shortcut: resolved here and again by requests (DNS rebinding can slip
+    between the two); pin the address in the connection if ClickUp gets guests."""
+    parts = urlparse(url or "")
+    if parts.scheme.lower() != "https" or not parts.hostname:
+        return "attachment URL is not https"
+    try:
+        addresses = _resolve(parts.hostname)
+    except OSError:
+        return f"attachment host {parts.hostname} does not resolve"
+    if not addresses or not all(ipaddress.ip_address(a.split("%")[0]).is_global
+                                for a in addresses):
+        return f"attachment host {parts.hostname} is not a public address"
+    return None
+
 
 def clickup_task_detail(task_id: str, api_key: str = None) -> dict:
     """One Task by id, including its **attachments**.
@@ -1029,28 +1059,39 @@ def clickup_task_detail(task_id: str, api_key: str = None) -> dict:
 def download_attachment(url: str, max_bytes: int = _MAX_ATTACHMENT_BYTES) -> dict:
     """Fetch one attachment as text. Returns {"text": ...} or {"error": ...}.
 
-    **The URL is scheme-checked before it is fetched**, even though ClickUp
-    supplied it: this module already treats ClickUp as a place other people will
-    eventually write (see the guest-access note in docs/clickup.md), and an
-    attachment record is one more field that arrives over the wire. https only.
+    **Every hop is checked before it is fetched** (https, public address — see
+    _refuse_hop), even though ClickUp supplied the URL: this module already
+    treats ClickUp as a place other people will eventually write (see the
+    guest-access note in docs/clickup.md), and an attachment record is one more
+    field that arrives over the wire.
 
     Not a chat tool, and deliberately not general-purpose: agent/tools/fetch.py
     is how the model reads a web page. This exists so the watcher can read a
     plan file without the model ever seeing a URL it could be talked into
     following.
     """
-    if not (url or "").lower().startswith("https://"):
-        return {"error": "attachment URL is not https"}
+    body = None
     try:
-        with requests.get(url, timeout=TIMEOUT_S, stream=True) as resp:
-            resp.raise_for_status()
-            body = b""
-            for chunk in resp.iter_content(_ATTACHMENT_CHUNK):
-                body += chunk
-                if len(body) > max_bytes:
-                    return {"error": f"attachment is larger than {max_bytes} bytes"}
+        for _ in range(_MAX_ATTACHMENT_REDIRECTS + 1):
+            refused = _refuse_hop(url)
+            if refused:
+                return {"error": refused}
+            with requests.get(url, timeout=TIMEOUT_S, stream=True,
+                              allow_redirects=False) as resp:
+                if resp.is_redirect:
+                    url = urljoin(url, resp.headers.get("location", ""))
+                    continue
+                resp.raise_for_status()
+                body = b""
+                for chunk in resp.iter_content(_ATTACHMENT_CHUNK):
+                    body += chunk
+                    if len(body) > max_bytes:
+                        return {"error": f"attachment is larger than {max_bytes} bytes"}
+                break
     except Exception as e:
         return http_error(e)
+    if body is None:
+        return {"error": f"attachment redirected more than {_MAX_ATTACHMENT_REDIRECTS} times"}
     try:
         return {"text": body.decode("utf-8")}
     except UnicodeDecodeError:

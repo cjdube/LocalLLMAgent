@@ -1211,8 +1211,10 @@ _REAL_DOWNLOAD = clickup.download_attachment
 
 
 class _FakeResponse:
-    def __init__(self, chunks, status_ok=True):
+    def __init__(self, chunks, status_ok=True, location=None):
         self._chunks, self._ok = chunks, status_ok
+        self.is_redirect = location is not None
+        self.headers = {"location": location} if location else {}
 
     def __enter__(self):
         return self
@@ -1232,12 +1234,17 @@ class _FakeResponse:
 def download(monkeypatch):
     """Put the real download_attachment back and stub the HTTP layer under it."""
     monkeypatch.setattr(clickup, "download_attachment", _REAL_DOWNLOAD)
+    # No real DNS in tests: every host is public unless a test says otherwise.
+    monkeypatch.setattr(clickup, "_resolve", lambda host: ["13.224.1.1"])
 
-    def _install(chunks, status_ok=True):
+    def _install(chunks, status_ok=True, redirects=None):
         seen = []
+        hops = dict(redirects or {})
 
         def _get(url, **kwargs):
             seen.append((url, kwargs))
+            if url in hops:
+                return _FakeResponse([], location=hops[url])
             return _FakeResponse(chunks, status_ok)
 
         monkeypatch.setattr(clickup.requests, "get", _get)
@@ -1324,3 +1331,35 @@ def test_the_download_has_an_explicit_timeout(download):
     clickup.download_attachment(ATTACHMENT["url"])
     assert seen[0][1]["timeout"] == clickup.TIMEOUT_S
 
+
+
+def test_a_redirect_to_a_private_address_is_never_fetched(download, monkeypatch):
+    """The SSRF: an attachment host that 302s to this Mac (or the LAN, or the
+    tailnet) must not get Wren to fetch it, https or not."""
+    inside = {"127.0.0.1": "loop.test", "192.168.1.20": "lan.test", "100.101.2.3": "tail.test"}
+    monkeypatch.setattr(clickup, "_resolve",
+                        lambda host: [ip for ip, h in inside.items() if h == host] or ["13.224.1.1"])
+    for ip, host in inside.items():
+        seen = download([b"secret"], redirects={ATTACHMENT["url"]: f"https://{host}/api/x"})
+        result = clickup.download_attachment(ATTACHMENT["url"])
+        assert "not a public address" in result["error"], ip
+        assert [u for u, _ in seen] == [ATTACHMENT["url"]], "the private hop was fetched"
+
+
+def test_a_redirect_to_plain_http_is_refused(download):
+    seen = download([b"x"], redirects={ATTACHMENT["url"]: "http://127.0.0.1:8420/chat"})
+    assert "not https" in clickup.download_attachment(ATTACHMENT["url"])["error"]
+    assert len(seen) == 1
+
+
+def test_a_public_redirect_is_followed_to_the_file(download):
+    """ClickUp's attachment host really does redirect (to id.app.clickup.com),
+    so refusing every redirect would break plan downloads."""
+    seen = download([b"## Plan\n"], redirects={ATTACHMENT["url"]: "https://id.app.clickup.com/f"})
+    assert clickup.download_attachment(ATTACHMENT["url"]) == {"text": "## Plan\n"}
+    assert all(kw["allow_redirects"] is False for _, kw in seen)
+
+
+def test_a_redirect_loop_ends_in_an_error(download):
+    download([b"x"], redirects={ATTACHMENT["url"]: ATTACHMENT["url"]})
+    assert "redirected more than" in clickup.download_attachment(ATTACHMENT["url"])["error"]
