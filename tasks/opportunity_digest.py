@@ -319,6 +319,9 @@ def _ats_board_jobs(entry: dict) -> list:
     """Fetch one watched board and normalize its leadership openings.
     Raises requests exceptions — the caller degrades per board."""
     ats, slug, company = entry["ats"], entry["slug"], entry["company"]
+    if not opportunities.SLUG_RE.fullmatch(slug or ""):
+        # A row saved before watch_company checked the slug; the caller logs it.
+        raise ValueError(f"refusing unsafe board slug {slug!r}")
     out = []
     if ats == "greenhouse":
         resp = requests.get(

@@ -811,3 +811,12 @@ def test_a_degraded_run_still_parses_as_a_success(stubbed_run, digest_log, monke
     runs = parse()
     assert len(runs) == 1
     assert runs[0]["status"] == "success"
+
+
+def test_a_stored_unsafe_slug_is_never_fetched(monkeypatch):
+    """A watchlist row saved before the slug check: refused before any request."""
+    calls = []
+    monkeypatch.setattr(od.requests, "get", lambda *a, **k: calls.append(a))
+    with pytest.raises(ValueError):
+        od._ats_board_jobs({"ats": "icims", "slug": "evil.com/x?", "company": "X"})
+    assert calls == []

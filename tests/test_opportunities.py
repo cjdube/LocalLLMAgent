@@ -262,3 +262,11 @@ def test_a_small_store_is_not_marked_partial():
     opp.insert_new_items([_candidate()])
     listed = opp.list_opportunities()
     assert listed["count"] == 1 and "partial" not in listed
+
+
+def test_watch_refuses_a_slug_that_would_move_the_fetch():
+    """The slug becomes <slug>.icims.com or a path segment in the digest's URL;
+    these characters would point the request at another host or path."""
+    for bad in ("evil.com/x", "a@evil.com", "a?b", "a#b", "a:8080", "..", "/acme", "a b"):
+        assert "error" in opp.watch_company("Bad", "icims", bad), bad
+    assert "error" not in opp.watch_company("Planet", "icims", "corporatecareers-planetfitness")

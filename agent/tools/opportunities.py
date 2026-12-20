@@ -24,6 +24,7 @@ Usage:
 
 import argparse
 import json
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -40,6 +41,10 @@ _STORE_PATH = _ROOT / "config" / "opportunities.json"
 _NAME = prefs.user_name()
 
 _ATS_KINDS = ("greenhouse", "lever", "ashby", "icims")
+
+# A board slug becomes a hostname label (<slug>.icims.com) or a path segment in
+# the digest's fetch URL, so `/ @ ? # :` would move the request elsewhere.
+SLUG_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
 
 # The user acts on an item by marking it; everything else is lifecycle the digest
 # task manages ("new" -> scored + emailed -> "digested").
@@ -238,6 +243,9 @@ def watch_company(company: str, ats: str, slug: str) -> dict:
         return {"error": "company and slug are both required"}
     if ats not in _ATS_KINDS:
         return {"error": f"ats must be one of {_ATS_KINDS}, got {ats!r}"}
+    if not SLUG_RE.fullmatch(slug):
+        return {"error": f"slug must be letters, digits, '.', '_' or '-' (the id in "
+                         f"the board's URL), got {slug!r}"}
     entry = {
         "id": uuid4().hex[:8],
         "company": company,
