@@ -362,3 +362,17 @@ def test_embed_asks_the_local_ollama_with_a_timeout(monkeypatch):
     assert seen["url"] == "http://box:11434/api/embed"
     assert seen["timeout"] == ds.EMBED_TIMEOUT_S
     assert seen["json"]["model"] == ds.EMBED_MODEL
+
+
+def test_push_and_email_both_failing_fails_the_run_but_keeps_the_archive(
+        stub, tmp_path, monkeypatch, caplog):
+    """The nudges are still archived (the record), but a run whose alert reached
+    no one must not log its completion line and read green."""
+    monkeypatch.setenv("FLASK_SECRET_KEY", "test-secret")
+    monkeypatch.setenv("WREN_PUBLIC_URL", "https://host")
+    monkeypatch.setattr(ds, "notify", lambda **k: {
+        "error": "ntfy down", "email_fallback": {"error": "gmail down"}})
+    with caplog.at_level(logging.INFO):
+        assert ds.main() == 1
+    assert "run complete" not in caplog.text
+    assert next(tmp_path.glob("Daily-Synthesis-*.md")).read_text()

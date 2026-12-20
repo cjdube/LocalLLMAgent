@@ -163,3 +163,19 @@ def test_no_sessions_is_a_quiet_week(stub, monkeypatch):
     monkeypatch.setattr(bs, "read_entry", lambda prefix, day: {"error": "no file"})
     assert bs.main() == 0
     assert stub["judge"] == 0 and stub["pushes"] == []
+
+
+def test_push_and_email_both_failing_fails_the_run(stub, monkeypatch, caplog):
+    """AGENTS.md: a collaborator that returns {"error": ...} must not reach the
+    completion line, or the dashboard shows green for a run that told no one."""
+    monkeypatch.setattr(bs, "notify", lambda **k: {
+        "error": "ntfy down", "email_fallback": {"error": "gmail down"}})
+    with caplog.at_level("INFO"):
+        assert bs.main() == 1
+    assert "run complete" not in caplog.text
+
+
+def test_push_down_but_email_sent_still_completes(stub, monkeypatch):
+    monkeypatch.setattr(bs, "notify", lambda **k: {
+        "error": "ntfy down", "email_fallback": {"sent": True}})
+    assert bs.main() == 0

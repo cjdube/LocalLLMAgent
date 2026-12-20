@@ -382,7 +382,12 @@ def main() -> int:
         )
         if result.get("error"):
             logger.warning(f"Rollup push via ntfy did not send: {result['error']}")
-            fallback = result.get("email_fallback") or {}
+            fallback = result.get("email_fallback") or {"error": "no fallback"}
+            if "error" in fallback:
+                # Both channels down: the findings reached nobody, so this run
+                # must not read as a green success on the dashboard.
+                logger.error(f"Push and email both failed: {result['error']}; {fallback['error']}")
+                return 1
             logger.info(f"email fallback -> {fallback}")
 
         logger.info("Log inspector run complete")

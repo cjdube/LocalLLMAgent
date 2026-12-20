@@ -536,10 +536,22 @@ def test_strain_only_pushes_at_default_priority(pushes):
 
 
 def test_push_failure_does_not_fail_the_run(monkeypatch, pushes):
-    monkeypatch.setattr(log_inspector, "notify", lambda **kw: {"error": "ntfy down"})
+    # ntfy down but the email fallback went: the findings reached the user.
+    monkeypatch.setattr(log_inspector, "notify",
+                        lambda **kw: {"error": "ntfy down", "email_fallback": {"sent": True}})
     _write_log("wren.log",
                _line(datetime.now() - timedelta(hours=1), "ERROR", "chat turn failed: boom"))
     assert log_inspector.main() == 0
+
+
+def test_push_and_email_both_failing_fails_the_run(monkeypatch, pushes, caplog):
+    monkeypatch.setattr(log_inspector, "notify", lambda **kw: {
+        "error": "ntfy down", "email_fallback": {"error": "gmail down"}})
+    _write_log("wren.log",
+               _line(datetime.now() - timedelta(hours=1), "ERROR", "chat turn failed: boom"))
+    with caplog.at_level("INFO"):
+        assert log_inspector.main() == 1
+    assert "run complete" not in caplog.text
 
 
 def test_inspector_failure_pushes_and_exits_one(monkeypatch):

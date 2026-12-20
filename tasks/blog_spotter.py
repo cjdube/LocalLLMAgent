@@ -286,7 +286,11 @@ def main() -> int:
         pushed = notify(message=message, title="Wren: post ideas from last week (a shortlist)",
                         priority="default", email_fallback=True, actions=actions)
         if pushed.get("error"):
-            logger.warning(f"blog spotter push did not send: {pushed['error']}")
+            fallback = pushed.get("email_fallback") or {"error": "no fallback"}
+            if "error" in fallback:
+                logger.error(f"Push and email both failed: {pushed['error']}; {fallback['error']}")
+                return 1
+            logger.warning(f"blog spotter push did not send, emailed instead: {pushed['error']}")
         logger.info(f"Pushed {len(kept)} post idea(s)")
         logger.info("Blog spotter run complete")
         return 0

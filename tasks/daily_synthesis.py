@@ -343,8 +343,10 @@ def main() -> int:
         # fails. The push is the live channel; the archive below is the record.
         result = notify(message=message, title="Wren: a lesson that fits elsewhere",
                         priority="default", email_fallback=True, actions=actions)
-        if result.get("error"):
-            logger.warning(f"synthesis push did not send: {result['error']}")
+        fallback = result.get("email_fallback") or {"error": "no fallback"}
+        lost = bool(result.get("error")) and "error" in fallback
+        if result.get("error") and not lost:
+            logger.warning(f"synthesis push did not send, emailed instead: {result['error']}")
         logger.info(f"Pushed {len(nudges)} nudge(s)")
 
         body = (f"## Synthesis Suggestions: {day:%B %-d, %Y}\n\n"
@@ -354,6 +356,11 @@ def main() -> int:
             subject=f"Synthesis Suggestions (needs manual paste) - {day:%Y-%m-%d}",
             task_name="daily_synthesis", logger=logger, directory=_synthesis_dir(),
         )
+        # Checked after the archive write so the nudges are still kept: only
+        # the live alert was lost, but that must not read as a green run.
+        if lost:
+            logger.error(f"Push and email both failed: {result['error']}; {fallback['error']}")
+            return 1
         logger.info("Daily synthesis run complete")
         return 0
     except Exception as e:
