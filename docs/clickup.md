@@ -149,7 +149,7 @@ and the in-flight list must not have them, so they cannot share a call.
 
 **Active is read off the Space, never off the task.** The status *group* comes
 from each Space's own status table (`open` = Not Started, `custom` = Active,
-`closed` = Done). Matching on status *names* would need an edit here every time
+`closed` and `done` = finished). Matching on status *names* would need an edit here every time
 a Space's workflow changes — and the Wren Space (idea/designed/building/parked/
 shipped) and the others (to do/in progress/complete) already disagree.
 
@@ -437,7 +437,9 @@ nothing is parked.
 **ClickUp hides its Closed group by default.** Not a rounding error: 21 of this
 account's 57 items are shipped. `list_clickup_tasks` keeps ClickUp's default, because
 "the backlog" means the live one — and says so in the result, so an omission
-that large is never invisible. `include_done` turns it back on, and
+that large is never invisible. ClickUp still returns a status of type `done`
+(PodiumBoard's "complete"), so `_drop_finished` removes those here: 63 finished
+items were counted as open (2026-12-21). A status asked for by name is not dropped. `include_done` turns it back on, and
 `read_clickup_task` always sets it.
 
 **Timestamps are UTC milliseconds; days are local.** ClickUp sends 13-digit

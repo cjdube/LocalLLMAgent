@@ -245,6 +245,27 @@ def test_list_clickup_tasks_excludes_done_by_default_and_says_so(stub):
     assert "include_done" in out["note"]
 
 
+def _podiumboard_spaces(token, team):
+    """PodiumBoard's "complete" is type done, which ClickUp does not hide."""
+    return [{"space": "podiumboard", "id": "s1", "name": "PodiumBoard", "statuses": [
+        {"status": "to do", "type": "open"}, {"status": "complete", "type": "done"},
+        {"status": "cancelled", "type": "closed"}]}]
+
+
+def test_list_clickup_tasks_drops_done_type_statuses(stub, monkeypatch):
+    """63 finished PodiumBoard items were counted as open (2026-12-21)."""
+    monkeypatch.setattr(clickup, "_spaces", _podiumboard_spaces)
+    _set_tasks(stub, [_task("Open one", status="to do", space="s1"),
+                      _task("Finished", status="complete", space="s1")])
+    out = clickup.list_clickup_tasks()
+    assert [r["title"] for r in out["items"]] == ["Open one"]
+    assert out["item_count"] == 1
+    assert clickup.list_clickup_tasks(include_done=True)["item_count"] == 2
+    # Asking for the finished status by name still finds it.
+    named = clickup.list_clickup_tasks(status="complete")
+    assert [r["title"] for r in named["items"]] == ["Finished"]
+
+
 def test_list_clickup_tasks_include_done_asks_clickup_for_closed_items(stub):
     _set_tasks(stub, [_task("Shipped thing", status="shipped")])
     out = clickup.list_clickup_tasks(include_done=True)
@@ -502,6 +523,16 @@ def test_digest_change_labels(stub):
     assert by_title["Ship it"] == "shipped"
     assert by_title["Brand new"] == "added"
     assert by_title["Older, moved on"] == "now building"
+
+
+def test_digest_labels_a_done_type_status_as_finished(stub, monkeypatch):
+    """Created and finished inside one window: the news is that it finished."""
+    monkeypatch.setattr(clickup, "_spaces", _podiumboard_spaces)
+    _set_tasks(stub, [])
+    _set_moved(stub, [_task("Quick fix", status="complete", space="s1",
+                            updated=str(_ms_days_ago(0)))])
+    out = clickup.clickup_digest(since_ms=1787826125000)
+    assert out["moved"][0]["change"] == "complete"
 
 
 def test_digest_in_flight_is_the_active_group_per_space(stub):

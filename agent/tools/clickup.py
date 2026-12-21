@@ -286,6 +286,19 @@ def _fetch_tasks(token: str, team_id: str, space_ids: list, include_done: bool,
     return tasks
 
 
+# ClickUp's default hides only the Closed group. A Space may also finish items
+# in a status of type "done" (PodiumBoard's "complete"), which still comes back.
+_FINISHED_TYPES = ("closed", "done")
+
+
+def _drop_finished(tasks: list, spaces: list) -> list:
+    """The tasks that are still open, by each Space's own status types."""
+    finished = {(s["id"], st["status"]) for s in spaces for st in s["statuses"]
+                if st["type"] in _FINISHED_TYPES}
+    return [t for t in tasks if ((t.get("space") or {}).get("id"),
+                                 (t.get("status") or {}).get("status")) not in finished]
+
+
 def _ms_to_local_date(ms) -> str | None:
     """ClickUp timestamps are Unix milliseconds (sometimes a string, sometimes
     an int) and are UTC; the day we report is the local one. Never slice the
@@ -407,6 +420,9 @@ def list_clickup_tasks(space: str = None, list_name: str = None, status: str = N
     except Exception as e:
         return http_error(e)
 
+    # A status asked for by name is wanted even when it is a finished one.
+    if not include_done and not wanted_status:
+        tasks = _drop_finished(tasks, spaces)
     space_by_id = {a["id"]: a["space"] for a in spaces}
     rows = [_row(t, space_by_id) for t in tasks]
     if wanted_status:
@@ -782,7 +798,8 @@ def clickup_digest(since_ms: int = None, api_key: str = None) -> dict:
 
     space_by_id = {a["id"]: a["space"] for a in spaces}
     # ClickUp's own grouping, read off each Space rather than matched on status
-    # names: "open" is Not Started, "custom" is Active, "closed" is Done.
+    # names: "open" is Not Started, "custom" is Active, "closed" and "done"
+    # are finished.
     group = {(a["id"], st["status"]): st["type"] for a in spaces for st in a["statuses"]}
 
     def _group_of(task):
@@ -794,7 +811,7 @@ def clickup_digest(since_ms: int = None, api_key: str = None) -> dict:
         row = _row(t, space_by_id)
         # Finishing beats being created: an item added and shipped inside the
         # same window is news because it shipped, and "added" would bury that.
-        if _group_of(t) == "closed":
+        if _group_of(t) in _FINISHED_TYPES:
             row["change"] = row["status"]
         elif int(t.get("date_created") or 0) > (since_ms or 0):
             row["change"] = "added"
@@ -851,14 +868,9 @@ def open_tickets(api_key: str = None) -> dict:
         return http_error(e)
 
     names = {s["id"]: s["name"] for s in spaces}
-    finished = {s["id"]: {st["status"] for st in s.get("statuses", [])
-                          if st.get("type") in ("closed", "done")} for s in spaces}
     items = []
-    for task in tasks:
+    for task in _drop_finished(tasks, spaces):
         space_id = (task.get("space") or {}).get("id")
-        status = (task.get("status") or {}).get("status", "")
-        if status in finished.get(space_id, ()):
-            continue
         items.append({
             # Kept so a nudge tap comments on THIS task, not on whatever the
             # title resolves to later. Never shown to the model.
