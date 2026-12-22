@@ -199,7 +199,7 @@ def test_buckets_are_sorted_biggest_first(ledger_dir):
 
 def test_by_backend_separates_local_from_cloud(ledger_dir):
     write_ledger(ledger_dir / "usage.jsonl", [
-        row(), row(backend="anthropic", model="claude-opus-5", cost_usd=0.42)])
+        row(), row(backend="anthropic", model="claude-opus-5-6", cost_usd=0.42)])
     backends = {b["backend"]: b for b in usage.summarize(7, now=NOW)["by_backend"]}
     assert set(backends) == {"ollama", "anthropic"}
     assert backends["anthropic"]["cost_usd"] == 0.42

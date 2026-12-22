@@ -99,7 +99,7 @@ def test_the_row_carries_the_fields_the_page_draws():
 def test_cost_passed_in_is_kept_not_re_estimated():
     # Claude Code reports what it was actually charged; we must not overwrite a
     # real number with a guess (and "claude-code" isn't in the table anyway).
-    ul.record("wren", "build_worker", "anthropic", "claude-opus-5",
+    ul.record("wren", "build_worker", "anthropic", "claude-opus-5-6",
               prompt_tokens=5000, output_tokens=900, cost_usd=0.4213)
     assert rows()[0]["cost_usd"] == 0.4213
 
