@@ -20,7 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from flask import Flask, jsonify, request, send_from_directory, session
+from flask import Flask, g, has_request_context, jsonify, request, send_from_directory, session
 
 from agent import config
 from agent import prefs
@@ -337,7 +337,21 @@ def _begin_turn(sid: str) -> threading.Event | None:
         if sid in cancel_events:
             return None
         event = cancel_events[sid] = threading.Event()
-        return event
+    if has_request_context():
+        g.turn = (sid, event)
+    return event
+
+
+@app.teardown_request
+def _release_unfinished_turn(exc):
+    """Free the turn slot when a route died before _finish_turn ran — a store it
+    could not read, a tool result it could not serialize. A slot left behind
+    answers 409 to that session until the server restarts: /chat/new and the
+    idle eviction both leave a running turn alone."""
+    sid, event = g.pop("turn", (None, None))
+    if event is not None and cancel_events.get(sid) is event:
+        logger.warning(f"releasing a chat turn that ended without finishing: {exc}")
+        _finish_turn(sid, event)
 
 
 def _clear_session_state(sid: str) -> None:

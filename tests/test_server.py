@@ -2238,3 +2238,23 @@ def test_touching_a_session_holds_the_registry_lock(monkeypatch):
                                             seen.update(locked=bool(held))})())
     srv._touch_session("s1")
     assert seen == {"locked": True}
+
+
+def test_a_crash_before_the_turn_starts_frees_the_session(auth_client, monkeypatch):
+    """/chat takes the turn slot before it builds the prompt. An error in
+    between left the slot taken, and every later message got a 409."""
+    def boom():
+        raise PermissionError("store unreadable")
+
+    monkeypatch.setitem(srv.app.config, "PROPAGATE_EXCEPTIONS", False)
+    with monkeypatch.context() as m:
+        m.setattr(srv, "_system_message_content", boom)
+        assert auth_client.post("/chat", json={"message": "hi"}).status_code == 500
+
+    assert SID not in srv.cancel_events
+
+
+def test_a_refused_second_turn_leaves_the_running_one_alone(auth_client):
+    running = srv.cancel_events[SID] = threading.Event()
+    assert auth_client.post("/chat", json={"message": "hi"}).status_code == 409
+    assert srv.cancel_events[SID] is running
