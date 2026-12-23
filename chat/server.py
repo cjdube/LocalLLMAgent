@@ -66,6 +66,7 @@ from chat.routes_opportunities import opportunities_bp
 from chat.routes_settings import settings_bp
 from chat.routes_starred import starred_bp
 from chat.routes_wiki import wiki_bp
+from chat.routes_newsletter import newsletter_bp
 from chat.routes_nudges import nudges_bp
 from tasks._common import setup_logger
 from tasks.morning_brief import brief_dispatch
@@ -265,6 +266,7 @@ app.register_blueprint(settings_bp)
 app.register_blueprint(starred_bp)
 app.register_blueprint(wiki_bp)
 app.register_blueprint(nudges_bp)
+app.register_blueprint(newsletter_bp)
 
 @app.after_request
 def _security_headers(resp):
@@ -1289,6 +1291,7 @@ VIEW_PAGES = {
     "/map": "map.html",
     "/opportunities": "opportunities.html",
     "/nudges": "nudges.html",
+    "/newsletter": "newsletter.html",
     "/starred": "starred.html",
     "/logs": "logs.html",
     "/activity": "activity.html",

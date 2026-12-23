@@ -777,7 +777,7 @@ ROUTINE_USES = {
     "scribejay-strava_download": ["google_calendar", "strava", "ntfy"],
     "scribejay-calendar_colorizer": ["google_calendar", "gmail", "ntfy"],
     # calendar = the time blocks it writes; ntfy = notify_failure.
-    "scribejay-claude_time_blocks": ["google_calendar", "ntfy"],
+    "scribejay-ai_session_time_blocks": ["google_calendar", "ntfy"],
     "scribejay-daily_chrome_learnings": ["chrome", "gmail", "ntfy"],
     # projects = the local checkouts it reads, the same node project_scan reads.
     # github = the `git fetch` in front of that read, which is how a commit pushed
@@ -796,6 +796,8 @@ ROUTINE_USES = {
     # A week of the same AI-chat log, judged for post ideas; clickup = the Blog
     # tickets it checks against; nudges = the store its rows go to.
     "blog_spotter": ["wiki", "clickup", "nudges", "gmail", "ntfy"],
+    # The same log plus finished tickets, for the /newsletter page.
+    "newsletter": ["wiki", "clickup", "gmail", "ntfy"],
     "scribejay-ai_chat_learnings": ["gmail", "ntfy"],  # source is local chat files; gmail = persist_or_email fallback
     "opportunity_digest": ["opportunities", "gmail", "ntfy"],
     "starred_blurbs": ["github", "ntfy"],
@@ -828,7 +830,7 @@ ROUTINE_USES = {
 ROUTINE_WRITES = {
     "scribejay-strava_download": "rides → calendar",
     "scribejay-calendar_colorizer": "event colours",
-    "scribejay-claude_time_blocks": "AI session time blocks",
+    "scribejay-ai_session_time_blocks": "AI session time blocks",
     "scribejay-daily_chrome_learnings": "daily browsing page",
     "scribejay-daily_commits": "daily commits page",
     "scribejay-daily_correspondence": "daily correspondence page",

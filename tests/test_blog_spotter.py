@@ -179,3 +179,10 @@ def test_push_down_but_email_sent_still_completes(stub, monkeypatch):
     monkeypatch.setattr(bs, "notify", lambda **k: {
         "error": "ntfy down", "email_fallback": {"sent": True}})
     assert bs.main() == 0
+
+
+def test_parse_sessions_can_keep_sessions_with_only_accomplished_lines():
+    log = "### Claude · Townsight · 9:00 AM\n**Accomplished**\n- Shipped a page.\n**Learned**\n- None.\n"
+    assert bs.parse_sessions(log, _DAY) == []
+    [s] = bs.parse_sessions(log, _DAY, need=("accomplished", "learned"))
+    assert s["accomplished"] == ["Shipped a page."] and s["learned"] == []

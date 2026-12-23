@@ -907,6 +907,49 @@ def space_tickets(space: str, api_key: str = None) -> dict:
     } for t in tasks]}
 
 
+def finished_tickets(spaces: list, start: date, end: date, api_key: str = None) -> dict:
+    """What was finished in the named Spaces from `start` to `end`, local days
+    included, as {id, title, space, day, description}, for tasks/newsletter.py.
+    Only those Spaces are asked for: another Space's tickets never reach this Mac.
+
+    ClickUp can filter on the update time, not the finish time, so the finish day
+    is checked here; an old ticket that got a comment this week stays out."""
+    token, err = _client(api_key)
+    if err:
+        return err
+    since = datetime.combine(start, datetime.min.time(), ZoneInfo(local_timezone()))
+    try:
+        team_id = _team_id(token)
+        known = _spaces(token, team_id)
+        # _resolve_space reads a blank name as every Space.
+        chosen = {s["id"]: s["name"] for name in spaces if name.strip()
+                  for s in _resolve_space(known, name)}
+        if not chosen:
+            return {"error": "no Spaces named"}
+        tasks = _fetch_tasks(token, team_id, list(chosen), include_done=True,
+                             updated_after_ms=int(since.timestamp() * 1000) - 1)
+    except _ClickUpError as e:
+        return {"error": str(e)}
+    except Exception as e:
+        return http_error(e)
+    items = []
+    for t in tasks:
+        status = t.get("status") or {}
+        day = _ms_to_local_date(t.get("date_done") or t.get("date_closed"))
+        # "cancelled" is a closed status too, and it is not something he finished.
+        if (status.get("type") not in _FINISHED_TYPES or not day
+                or status.get("status", "").lower() in ("cancelled", "canceled")
+                or not start.isoformat() <= day <= end.isoformat()):
+            continue
+        items.append({
+            "id": t["id"], "title": t.get("name", "(no title)"),
+            "space": chosen.get((t.get("space") or {}).get("id"), ""), "day": day,
+            "description": (t.get("text_content") or t.get("description")
+                            or "").strip()[:_MAX_DESCRIPTION_CHARS],
+        })
+    return {"items": items}
+
+
 def tagged_clickup_tasks(tags: list, api_key: str = None) -> dict:
     """Tasks currently carrying any of `tags`. A **library function, not a chat
     tool** — no TOOL_SCHEMA, because the only caller is tasks/clickup_watcher.py

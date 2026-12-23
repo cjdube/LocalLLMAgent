@@ -96,6 +96,7 @@ GROUPS = (
     "Mail",
     "Notifications",
     "Blog",
+    "Newsletter",
     "Web and search",
     "Opportunity scout",
     "Wiki and learnings",
@@ -456,6 +457,39 @@ SETTINGS: tuple[Setting, ...] = (
         secret=True, applies="next_run",
     ),
 
+    # ------------------------------------------------------------ Newsletter
+    Setting(
+        key="WREN_NEWSLETTER_SPACES", group="Newsletter", label="ClickUp Spaces to read",
+        help="Finished tickets and chat sessions come from these Spaces only, separated "
+             "by commas. A new Space is left out until it is added here.",
+        default="Wren, Blog, PodiumBoard, Join Our Run, Townsight, VibeFoundry",
+        applies="next_run",
+    ),
+    Setting(
+        key="WREN_NEWSLETTER_NEVER", group="Newsletter", label="Never read",
+        help="Words, separated by commas. A chat session or ticket that has one is "
+             "dropped before anything reads it, and a newsletter that has one cannot be "
+             "copied. The weekly job stops if this is empty.",
+        applies="live",
+    ),
+    Setting(
+        key="WREN_NEWSLETTER_HOLD", group="Newsletter", label="Names to hold back",
+        help="Clients, possible clients and people who have not said yes, separated by "
+             "commas. An item that has one gets no draft. You can still let it through.",
+        applies="live",
+    ),
+    Setting(
+        key="WREN_NEWSLETTER_TITLE", group="Newsletter", label="Title",
+        help="The first line of the newsletter. The subject is this and the dates.",
+        default="Weekly newsletter", applies="live",
+    ),
+    Setting(
+        key="WREN_NEWSLETTER_FOOTER", group="Newsletter", label="Footer",
+        help="The last lines of the newsletter.",
+        default="You get this because I added you myself. Please don't forward it. "
+                "Reply \"stop\" and I'll take you off.",
+        applies="live",
+    ),
     # -------------------------------------------------------- Web and search
     Setting(
         key="OPENWEATHERMAP_API_KEY", group="Web and search",

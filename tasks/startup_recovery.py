@@ -50,6 +50,7 @@ POLICIES = {
     "local.wren.opportunitydigest": ("opportunity_digest", 0, "wren"),
     "local.wren.dailysynthesis": ("daily_synthesis", 1, "wren"),
     "local.wren.blogspotter": ("blog_spotter", 1, "wren"),
+    "local.wren.newsletter": ("newsletter", 1, "wren"),
     "local.wren.projectscan": ("project_scan", 1, "wren"),
     "local.wren.starredblurbs": ("starred_blurbs", 1, "wren"),
     "local.wren.starredinstalled": ("starred_installed", 1, "none"),

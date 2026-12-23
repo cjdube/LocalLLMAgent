@@ -15,6 +15,7 @@
     { href: "/memories", label: "memories" },
     { href: "/opportunities", label: "opportunities" },
     { href: "/nudges", label: "nudges" },
+    { href: "/newsletter", label: "newsletter" },
     { href: "/starred", label: "starred" },
     { href: "/games", label: "games" },
     { href: "/wiki", label: "wiki" },

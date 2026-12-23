@@ -10,7 +10,8 @@ returns. No test here makes a network call — `_get` is stubbed in every case.
 
 import json
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 import requests
@@ -1199,6 +1200,37 @@ def test_space_tickets_reports_a_failure_instead_of_looking_empty(stub, monkeypa
     monkeypatch.setattr(clickup, "_get", lambda *a, **k: (_ for _ in ()).throw(
         requests.HTTPError("500 Server Error")))
     assert "error" in clickup.space_tickets("Blog")
+
+
+def _finished(name, day, status="complete", kind="closed", hour=12):
+    """A task finished at `hour` o'clock New York time on a November 2026 day."""
+    stamp = datetime(2026, 11, day, hour, tzinfo=ZoneInfo("America/New_York")).timestamp()
+    t = _task(name, status=status, space="90147349460", description="Notes.")
+    t["status"]["type"] = kind
+    t["date_done"] = str(int(stamp * 1000))
+    return t
+
+
+def test_finished_tickets_go_by_the_local_finish_day(stub, monkeypatch):
+    """9 PM on Sunday is already Monday in UTC. An old ticket that got a comment
+    this week comes back from ClickUp, and it must not count again."""
+    monkeypatch.setenv("TIMEZONE", "America/New_York")
+    _set_tasks(stub, [_finished("Sunday night", 22, hour=21), _finished("Next Monday", 23, hour=1),
+                      _finished("Old, touched today", 3), _finished("Dropped", 18, "cancelled"),
+                      _finished("Done type", 18, kind="done"),
+                      _finished("Still open", 18, "to do", "open")])
+    out = clickup.finished_tickets(["Blog"], date(2026, 11, 16), date(2026, 11, 22))
+    assert [(i["title"], i["day"]) for i in out["items"]] == [
+        ("Sunday night", "2026-11-22"), ("Done type", "2026-11-18")]
+    assert out["items"][0]["space"] == "Blog" and out["items"][0]["description"] == "Notes."
+    [params] = [p for path, p in stub.calls if path.endswith("/task")]
+    assert params["space_ids[]"] == ["90147349460"] and params["include_closed"] == "true"
+
+
+@pytest.mark.parametrize("spaces", [[], ["Nope"], [" "]])
+def test_finished_tickets_never_widen_to_every_space(stub, spaces):
+    assert "error" in clickup.finished_tickets(spaces, date(2026, 11, 16), date(2026, 11, 22))
+    assert not [path for path, _ in stub.calls if path.endswith("/task")]
 
 
 def test_open_tickets_is_not_offered_to_the_model():

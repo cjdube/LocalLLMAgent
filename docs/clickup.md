@@ -413,6 +413,10 @@ second check, 49 finished items came back as open (2026-12-02).
 items count there because a post already written is as much "not a new idea" as
 one still queued.
 
+`finished_tickets(spaces, start, end)` is for `tasks/newsletter.py`: what was finished
+in the **named** Spaces between two local days. ClickUp filters on the update time, so
+the finish day is checked here. "cancelled" is a closed status and is left out.
+
 ## Closed Tasks live in ScribeJay now
 
 `closed_tasks(day)` — what reached a Done status on a given local day — was

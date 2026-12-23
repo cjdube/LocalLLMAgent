@@ -110,9 +110,10 @@ _WHY_RE = re.compile(r"^\s*WHY:\s*(.+)$", re.M | re.I)
 _TICKET_RE = re.compile(r"^\s*TICKET:\s*(\d+)", re.M | re.I)
 
 
-def parse_sessions(content: str, day) -> list:
-    """The day's sessions as {key, project, day, time, text, learned}. Only
-    sessions with Learned lines: the lesson is what a post is about. Pure."""
+def parse_sessions(content: str, day, need: tuple = ("learned",)) -> list:
+    """The day's sessions as {key, project, day, time, text, learned,
+    accomplished}. Only sessions with a line in one of the `need` lists; here
+    Learned, because the lesson is what a post is about. Pure."""
     sessions, current, section = [], None, None
     for line in content.splitlines():
         stripped = line.strip()
@@ -121,7 +122,8 @@ def parse_sessions(content: str, day) -> list:
             current = None
             if len(parts) > 2 and not _THROWAWAY_RE.search(parts[1]):
                 current = {"key": f"{day:%Y-%m-%d} {parts[1]} {parts[2]}", "project": parts[1],
-                           "day": f"{day:%Y-%m-%d}", "time": parts[2], "lines": [], "learned": []}
+                           "day": f"{day:%Y-%m-%d}", "time": parts[2], "lines": [], "learned": [],
+                           "accomplished": []}
                 sessions.append(current)
             continue
         if current is None or not stripped:
@@ -129,15 +131,15 @@ def parse_sessions(content: str, day) -> list:
         current["lines"].append(stripped)
         if re.match(r"^\*\*\w+\*\*$", stripped):
             section = stripped.strip("*")
-        elif section == "Learned" and stripped.startswith("- "):
+        elif section in ("Learned", "Accomplished") and stripped.startswith("- "):
             text = stripped[2:].strip()
             if text.lower().rstrip(".") not in ("none", "nothing"):
-                current["learned"].append(text)
+                current[section.lower()].append(text)
     out = []
     for s in sessions:
         s["text"] = "\n".join(s.pop("lines"))[:MAX_SESSION_CHARS]
         # The subjects he keeps out of every review (preferences.json).
-        if s["learned"] and not is_excluded_text(f"{s['project']} {s['text']}"):
+        if any(s[k] for k in need) and not is_excluded_text(f"{s['project']} {s['text']}"):
             out.append(s)
     return out
 

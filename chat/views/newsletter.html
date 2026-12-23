@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wren Newsletter</title>
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<link rel="alternate icon" type="image/png" href="/static/favicon-32.png">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/nav.css">
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    color: #1f2328;
+    background: #f4f4f5;
+  }
+  header { display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: #ffffff; border-bottom: 1px solid #e5e7eb; }
+  header img.logo { height: 38px; width: 38px; border-radius: 9px; display: block; }
+  header h1 { font-size: 17px; margin: 0; }
+  header .sub { font-size: 13px; color: #6b7280; }
+  header .spacer { flex: 1; }
+
+  main { max-width: 900px; margin: 0 auto; padding: 20px 18px 120px; }
+  .lede { margin: 0 0 14px; font-size: 14px; line-height: 1.5; color: #4b5563; }
+  h2 { font-size: 13px; font-weight: 600; color: #4b5563; margin: 24px 0 8px; }
+  .panel { background: #ffffff; border: 1px solid #e5e7eb; border-radius: 12px; }
+  details.panel { margin-top: 12px; }
+  details.panel > summary { padding: 12px 16px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .empty { color: #6b7280; font-size: 13px; padding: 12px 16px; margin: 0; }
+
+  .item { padding: 14px 16px; border-top: 1px solid #f1f2f4; }
+  .item:first-child { border-top: none; }
+  .item.off { background: #fafafa; }
+  .meta { font-size: 12.5px; color: #6b7280; margin: 0 0 8px; word-break: break-word; }
+  .flag { font-size: 13px; margin: 0 0 8px; padding: 7px 10px; border-radius: 8px; background: #fff4e5; color: #8a4b08; }
+  .error { font-size: 13px; color: #b42318; margin: 6px 0 0; }
+  .facts { margin-top: 8px; font-size: 13px; color: #374151; }
+  .facts summary { font-weight: 600; color: #175cd3; cursor: pointer; }
+  .facts p { white-space: pre-line; word-break: break-word; margin: 6px 0 0; }
+
+  input, textarea, select, button { font: inherit; }
+  input, textarea { display: block; width: 100%; border: 1px solid #d0d5dd; border-radius: 8px; padding: 9px 10px; font-size: 16px; line-height: 1.45; background: #ffffff; color: #1f2328; }
+  input { font-weight: 600; margin-bottom: 8px; }
+  textarea { resize: vertical; field-sizing: content; min-height: 76px; }
+  select { font-size: 16px; padding: 7px 8px; border: 1px solid #d0d5dd; border-radius: 8px; background: #ffffff; color: #344054; min-height: 40px; }
+  button { font-size: 13px; padding: 7px 14px; min-height: 40px; border-radius: 8px; border: 1px solid #d0d5dd; background: #ffffff; color: #344054; cursor: pointer; }
+  button:hover { background: #f9fafb; }
+  button.primary, button[aria-pressed="true"] { background: #1f2328; border-color: #1f2328; color: #ffffff; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  :focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .acts .up { margin-left: auto; }
+
+  #preview { display: block; width: 100%; border: 0; border-radius: 12px; }
+  .bar { position: fixed; inset: auto 0 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; padding: 10px 16px; background: #ffffff; border-top: 1px solid #d0d5dd; font-size: 13px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+  <header>
+    <img class="logo" src="/static/favicon.svg" alt="Wren">
+    <h1>Wren</h1>
+    <span class="sub">newsletter</span>
+    <span class="spacer"></span>
+    <nav id="wren-nav" class="wren-nav"></nav>
+  </header>
+
+  <main>
+    <select id="week" aria-label="Week"></select>
+    <p id="empty" class="lede" hidden>No list yet. Wren makes one each Monday morning.</p>
+    <div id="review" hidden>
+      <p id="lede" class="lede" style="margin-top:14px"></p>
+      <h2><label for="note">Your opening note (you write this)</label></h2>
+      <textarea id="note"></textarea>
+      <h2>Suggested. This is a shortlist, not a ranking. The first one you keep is the lead story.</h2>
+      <div id="suggested" class="panel"></div>
+      <details class="panel"><summary id="skippedTitle"></summary><div id="skipped"></div></details>
+      <details class="panel"><summary id="heldTitle"></summary><div id="held"></div></details>
+    </div>
+    <div id="result" hidden>
+      <h2>Subject</h2>
+      <div class="panel"><p id="subject" class="empty" style="color:#1f2328;font-size:15px;font-weight:600"></p></div>
+      <div class="acts"><button id="copySubject">Copy subject</button></div>
+      <h2>The newsletter</h2>
+      <!-- No scripts run in here; allow-same-origin only lets the page read its height. -->
+      <div class="panel"><iframe id="preview" title="The newsletter" sandbox="allow-same-origin"></iframe></div>
+    </div>
+  </main>
+
+  <div id="bar" class="bar" hidden>
+    <span id="status" role="status"></span>
+    <button id="back" hidden>Back to the list</button>
+    <button id="allow" hidden>I checked this, let it through</button>
+    <button id="see" class="primary">See the newsletter</button>
+    <button id="copy" class="primary" hidden>Copy newsletter</button>
+  </div>
+
+<script>
+const $ = id => document.getElementById(id);
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;  // textContent only — never innerHTML
+  return e;
+}
+function button(text, onclick, cls) {
+  const b = el("button", cls, text);
+  b.onclick = onclick;
+  return b;
+}
+function fmtDay(day) {
+  return new Date(day + "T12:00:00").toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+let weeks = [], sections = [], week = null, made = null;
+
+// Saves go out one at a time and in order, so a slow one cannot land on top of a
+// newer edit. Typing waits for a pause; pending holds what has not gone out yet.
+let queue = Promise.resolve(), saveError = "";
+const pending = new Map();
+async function post(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify(body) });
+  return r.json();
+}
+function save(change) {
+  const path = `/api/newsletter/${week.id}`;
+  queue = queue.then(async () => {
+    $("status").textContent = "Saving…";
+    try {
+      const r = await post(path, change);
+      saveError = r.error || "";
+    } catch (e) { saveError = "Wren did not answer"; }
+    $("status").textContent = saveError ? `Not saved: ${saveError}` : countText();
+  });
+  return queue;
+}
+function saveSoon(key, change) {
+  clearTimeout((pending.get(key) || {}).timer);
+  const send = () => { pending.delete(key); save(change()); };
+  pending.set(key, { send, timer: setTimeout(send, 600) });
+}
+function flush() {
+  for (const p of [...pending.values()]) { clearTimeout(p.timer); p.send(); }
+  return queue;
+}
+window.addEventListener("beforeunload", e => { if (pending.size) { flush(); e.preventDefault(); } });
+
+const inGroup = group => week.items.filter(i => i.group === group);
+function countText() {
+  return `${inGroup("suggested").filter(i => i.choice === "keep").length} kept`;
+}
+
+function metaLine(i) {
+  const parts = [i.project, i.source === "ticket" ? "ticket" : "chat log", fmtDay(i.day)];
+  if (i.score != null) parts.push(`score ${i.score}/10`);
+  return el("p", "meta", parts.join(" · "));
+}
+function factsBox(i) {
+  const d = el("details", "facts");
+  d.append(el("summary", null, "What Wren read"), el("p", null, `${i.title}\n${i.facts}`.trim()));
+  return d;
+}
+
+function suggestedRow(i, n) {
+  const row = el("div", "item" + (i.choice === "keep" ? "" : " off"));
+  row.appendChild(metaLine(i));
+  i.flags.forEach(f => row.appendChild(el("p", "flag", f)));
+
+  const head = el("input");
+  head.value = i.headline; head.placeholder = "Headline";
+  head.setAttribute("aria-label", "Headline for " + i.title);
+  head.oninput = () => { i.headline = head.value; saveSoon("h" + i.id, () => ({ id: i.id, headline: i.headline })); };
+  const text = el("textarea");
+  text.value = i.text; text.placeholder = "Write this one yourself";
+  text.setAttribute("aria-label", "Text for " + i.title);
+  text.oninput = () => { i.text = text.value; saveSoon("t" + i.id, () => ({ id: i.id, text: i.text })); };
+  row.append(head, text, factsBox(i));
+
+  const acts = el("div", "acts");
+  for (const [value, label] of [["keep", "Keep"], ["skip", "Skip"], ["private", "Private"]]) {
+    const b = button(label, () => { i.choice = value; save({ id: i.id, choice: value }); renderSuggested(b.id); });
+    b.id = value + "-" + i.id;
+    b.setAttribute("aria-pressed", i.choice === value);
+    acts.appendChild(b);
+  }
+  const pick = el("select");
+  pick.setAttribute("aria-label", "Section for " + i.title);
+  sections.forEach(s => { const o = el("option", null, s); o.value = s; pick.appendChild(o); });
+  pick.value = i.section;
+  pick.onchange = () => { i.section = pick.value; save({ id: i.id, section: i.section }); };
+  acts.appendChild(pick);
+  if (n) {
+    const up = button("Move up", () => {
+      const above = inGroup("suggested")[n - 1];
+      week.items.splice(week.items.indexOf(i), 1);
+      week.items.splice(week.items.indexOf(above), 0, i);
+      save({ move_up: i.id });
+      renderSuggested(up.id);
+    }, "up");
+    up.id = "up-" + i.id;
+    acts.appendChild(up);
+  }
+  row.appendChild(acts);
+  return row;
+}
+
+function closedRow(i) {
+  const row = el("div", "item");
+  row.appendChild(metaLine(i));
+  row.appendChild(el("div", null, i.title));
+  if (i.held) row.appendChild(el("p", "flag", "Held because of " + i.held + "."));
+  row.appendChild(factsBox(i));
+  const acts = el("div", "acts");
+  acts.appendChild(button("Add to the list", () => {
+    i.group = "suggested";
+    save({ id: i.id, group: "suggested" });
+    render();
+  }));
+  row.appendChild(acts);
+  return row;
+}
+
+function fill(id, rows, emptyText) {
+  $(id).replaceChildren(...(rows.length ? rows : [el("p", "empty", emptyText)]));
+}
+function renderSuggested(focusId) {
+  fill("suggested", inGroup("suggested").map(suggestedRow), "Nothing this week. Look in the skipped list.");
+  if (focusId) ($(focusId) || $("note")).focus();
+  $("status").textContent = countText();
+}
+function render() {
+  const skipped = inGroup("skipped"), held = inGroup("held");
+  $("lede").textContent = `${fmtDay(week.start)} to ${fmtDay(week.id)}. Keep, skip or mark each one private. `
+    + "Change any words. Your changes save as you type."
+    + (week.missing.length ? ` There is no chat log for ${week.missing.map(fmtDay).join(", ")}.` : "");
+  $("note").value = week.note;
+  renderSuggested();
+  $("skippedTitle").textContent = `${skipped.length} skipped. The closest calls are first.`;
+  $("heldTitle").textContent = `${held.length} held back by a privacy rule. They have no draft.`;
+  fill("skipped", skipped.map(closedRow), "Nothing skipped.");
+  fill("held", held.map(closedRow), "Nothing held back.");
+}
+
+function show(result) {
+  $("review").hidden = $("week").hidden = $("see").hidden = result;
+  $("result").hidden = $("back").hidden = $("copy").hidden = !result;
+  $("allow").hidden = true;
+  scrollTo(0, 0);
+}
+async function compose(allow) {
+  await flush();
+  if (saveError) return;   // the status already says so; do not show old words
+  let r;
+  try { r = await post(`/api/newsletter/${week.id}/compose`, { allow }); }
+  catch (e) { r = { error: "Wren did not answer" }; }
+  $("allow").hidden = true;
+  if (r.error) { $("status").textContent = r.error; return; }
+  if (r.blocked) {
+    $("status").textContent = "Stopped. " + r.blocked.map(b => `${b.where}: ${b.reasons.join(", ")}.`).join(" ");
+    $("allow").hidden = r.blocked.some(b => b.never);
+    return;
+  }
+  made = r;
+  $("subject").textContent = r.subject;
+  $("preview").srcdoc = '<body style="margin:0;background:#ECEFEA">' + r.html;  // escaped in Python
+  $("status").textContent = countText();
+  show(true);
+}
+
+$("note").oninput = () => { week.note = $("note").value; saveSoon("note", () => ({ note: week.note })); };
+$("see").onclick = () => compose(false);
+$("allow").onclick = () => compose(true);
+$("back").onclick = () => { show(false); $("status").textContent = countText(); };
+function fitPreview() {
+  const doc = $("preview").contentDocument;
+  if (doc && doc.body) $("preview").style.height = doc.body.scrollHeight + "px";
+}
+$("preview").onload = fitPreview;
+window.addEventListener("resize", fitPreview);
+async function copy(write) {
+  try { await write(); $("status").textContent = "Copied."; }
+  catch (e) { $("status").textContent = "The browser blocked the copy. Select it by hand."; }
+}
+// Both kinds go on the clipboard: Gmail takes the designed one, a plain field the text.
+$("copy").onclick = () => copy(() => navigator.clipboard.write([new ClipboardItem({
+  "text/html": new Blob([made.html], { type: "text/html" }),
+  "text/plain": new Blob([made.text], { type: "text/plain" }),
+})]));
+$("copySubject").onclick = () => copy(() => navigator.clipboard.writeText(made.subject));
+$("week").onchange = async () => {
+  await flush();
+  week = weeks.find(w => w.id === $("week").value);
+  $("allow").hidden = true;
+  render();
+};
+
+(async () => {
+  const data = await (await fetch("/api/newsletter")).json();
+  weeks = data.weeks || []; sections = data.sections || [];
+  $("week").hidden = $("review").hidden = $("bar").hidden = !weeks.length;
+  $("empty").hidden = !!weeks.length;
+  if (!weeks.length) return;
+  weeks.forEach(w => { const o = el("option", null, `Week of ${fmtDay(w.start)}`); o.value = w.id; $("week").appendChild(o); });
+  week = weeks[0];
+  render();
+})();
+</script>
+<script src="/static/nav.js"></script>
+</body>
+</html>
