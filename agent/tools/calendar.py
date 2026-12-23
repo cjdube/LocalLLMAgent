@@ -18,7 +18,7 @@ from agent.dates import DATE_ARG_GUIDANCE, local_timezone as _local_timezone, re
 from agent.tools.google_auth import build_service
 
 
-# source_id prefix for the events ScribeJay's claude_time_blocks.py logs. It lives here,
+# source_id prefix for the events ScribeJay's ai_session_time_blocks.py logs. It lives here,
 # next to log_calendar_event (which owns source_id), so the writer and the
 # colorizer that must leave those events alone can share it without either task
 # importing the other.
