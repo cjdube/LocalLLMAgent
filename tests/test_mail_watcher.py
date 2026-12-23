@@ -14,6 +14,7 @@ Ollama, Google or the user's phone.
 import json
 
 import pytest
+from google.auth.exceptions import RefreshError, TransportError
 
 from agent.tools import mail_state
 from tasks import mail_watcher
@@ -939,3 +940,73 @@ def test_a_history_list_failure_still_names_the_notification(gmail, pushes, mode
 
     with pytest.raises(RuntimeError, match="777"):
         mail_watcher.handle_notification(_payload(history_id="777"), logger)
+
+
+# --------------------------------------------------------------------------- #
+# A Google token that dies under an open stream
+# --------------------------------------------------------------------------- #
+
+class _OpenStream:
+    """A StreamingPullFuture that stays open for `waits` checks, then closes."""
+    def __init__(self, waits):
+        self.waits, self.cancelled = waits, False
+
+    def done(self):
+        return False
+
+    def cancel(self):
+        self.cancelled = True
+
+    def result(self, timeout=None):
+        if self.waits == 0:
+            return True
+        self.waits -= 1
+        raise TimeoutError()
+
+
+def _creds(refresh_token):
+    return type("Creds", (), {"refresh_token": refresh_token})()
+
+
+def test_a_healthy_token_leaves_the_stream_open(monkeypatch, logger):
+    monkeypatch.setattr(mail_watcher, "get_credentials", lambda: _creds("a"))
+    stream = _OpenStream(waits=3)
+    mail_watcher._wait(stream, _creds("a"), logger)
+    assert stream.waits == 0 and not stream.cancelled
+
+
+def test_a_revoked_token_ends_the_stream(monkeypatch, logger):
+    """2026-12-17: Pub/Sub retried the dead token without a word, so the watcher
+    heard nothing for 57 hours and KeepAlive saw a healthy process."""
+    def revoked():
+        raise RefreshError("invalid_grant: Token has been expired or revoked.")
+
+    monkeypatch.setattr(mail_watcher, "get_credentials", revoked)
+    stream = _OpenStream(waits=3)
+    with pytest.raises(RefreshError):
+        mail_watcher._wait(stream, _creds("a"), logger)
+    assert stream.cancelled
+
+
+def test_a_new_consent_ends_the_stream(monkeypatch, logger):
+    monkeypatch.setattr(mail_watcher, "get_credentials", lambda: _creds("b"))
+    stream = _OpenStream(waits=3)
+    mail_watcher._wait(stream, _creds("a"), logger)
+    assert stream.cancelled and stream.waits == 2
+
+
+def test_a_network_blip_during_the_check_keeps_the_stream(monkeypatch, logger):
+    def offline():
+        raise TransportError("name resolution failed")
+
+    monkeypatch.setattr(mail_watcher, "get_credentials", offline)
+    stream = _OpenStream(waits=2)
+    mail_watcher._wait(stream, _creds("a"), logger)
+    assert stream.waits == 0 and not stream.cancelled
+
+
+def test_a_stream_that_failed_with_a_timeout_is_not_mistaken_for_a_wait(monkeypatch, logger):
+    stream = _OpenStream(waits=1)
+    stream.done = lambda: True
+    with pytest.raises(TimeoutError):
+        mail_watcher._wait(stream, _creds("a"), logger)

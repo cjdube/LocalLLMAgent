@@ -43,6 +43,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from google.auth.exceptions import TransportError
 from google.cloud import pubsub_v1
 
 from agent import config
@@ -445,20 +446,53 @@ def _make_callback(logger, label_id: str = None, act_label_id: str = None):
     return callback
 
 
+# How often the open stream checks that its Google token still works.
+TOKEN_CHECK_SECONDS = 900
+
+
+def _wait(future, creds, logger) -> None:
+    """Block on the stream, and end it when the token it was opened with is dead.
+
+    The Pub/Sub client reports a revoked token as a lost connection and retries
+    it forever, in silence. On 2026-12-17 that kept this process alive and deaf
+    for 57 hours, through a new consent, because the stream holds the credentials
+    it started with. Ending the process is the repair: KeepAlive starts a new
+    one, which reads the current token and pushes if there is no good one."""
+    while True:
+        try:
+            future.result(timeout=TOKEN_CHECK_SECONDS)
+            return
+        except TimeoutError:
+            if future.done():
+                raise  # the stream's own failure, not this wait running out
+        try:
+            current = get_credentials()
+        except TransportError:
+            continue  # offline; the stream reconnects by itself
+        except Exception:
+            future.cancel()
+            raise
+        if current.refresh_token != creds.refresh_token:
+            logger.info("the Google token was replaced — restarting to use it")
+            future.cancel()
+            return
+
+
 def _subscribe(logger, label_id: str = None, act_label_id: str = None):
     """Open the streaming pull and block on it.
 
     The subscriber authenticates as the user with the same OAuth credentials
     every other Google tool here uses — that is what the `pubsub` scope buys,
     and why there is no service-account key file to place or protect."""
-    subscriber = pubsub_v1.SubscriberClient(credentials=get_credentials())
+    creds = get_credentials()
+    subscriber = pubsub_v1.SubscriberClient(credentials=creds)
     path = subscription_path()
     future = subscriber.subscribe(
         path, callback=_make_callback(logger, label_id, act_label_id),
         flow_control=FLOW_CONTROL)
     logger.info(f"listening on {path}")
     with subscriber:
-        future.result()
+        _wait(future, creds, logger)
 
 
 def main() -> int:

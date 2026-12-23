@@ -419,6 +419,17 @@ pushed as `last_failure` in `config/mail_state.json` and pushes only a failure
 that differs from it. Every occurrence is still logged. A notification handled
 without error clears it, so the same failure coming back later pushes again.
 
+### A token that dies while the stream is open
+
+The restart loop above only starts when the watcher exits, and a revoked token
+does not make it exit. The Pub/Sub client treats the refused token as a lost
+connection and retries without an error. On 2026-12-17 the watcher heard nothing
+for 57 hours that way, and a new consent did not help, because the stream keeps
+the credentials it was opened with. So the watcher checks its token every 15
+minutes (`TOKEN_CHECK_SECONDS`) and exits when the token is refused or has been
+replaced. KeepAlive then starts it with the current one. A network error during
+the check changes nothing.
+
 ### Pub/Sub delivers at least once
 
 The same notification arrives more than once — after a crash, and routinely,
