@@ -5,7 +5,7 @@ served by Ollama** — no Anthropic/Claude API calls at runtime, and no Claude
 Code/Cowork-managed scheduling. The agent has a name: **Wren**. It works two
 ways:
 
-- **Scheduled tasks** (a morning brief email, proactive daily-synthesis nudges,
+- **Scheduled tasks** (a morning brief email, weekly blog post ideas,
   a weekly fractional-work digest, Gmail label watching) — unattended, triggered
   entirely by macOS `launchd`, no human in the loop.
 - **Ad hoc chat** — a small always-on web app (`chat/server.py`) so the user can
@@ -57,10 +57,6 @@ Knowledge runs one way: Wren shows ScribeJay's runs on her dashboard, and
 ScribeJay does not know Wren exists. What that permits and forbids in a change
 here is [docs/scribejay.md](docs/scribejay.md); how ScribeJay itself works is
 ScribeJay's own `docs/architecture.md`.
-
-`daily_synthesis` is deliberately **not** journaling and stays with Wren — it
-applies a lesson from one project to another project's open ticket, which is
-reasoning, not record-keeping.
 
 ```
 launchd (per-task .plist, timed)
@@ -261,9 +257,8 @@ in — nothing new inherits it automatically.
 | `mail_state.py` | The mail watcher's durable state in `config/mail_state.json`: the history watermark (forward-only, since Pub/Sub does not guarantee order), the seen-message set (since Pub/Sub delivers at least once), and the watch expiry the renewal job checks |
 | `calendar.py` | Google Calendar read/write — `get_upcoming_events`, `get_events_by_date` (bounded for chat: the true `event_count` plus as many events as fit, and a `partial` note naming where the shown events stop — a long range used to overflow the tool-result cap and read as a half-empty calendar; any past or future range, including relative phrases like `'tomorrow'` or `'next tuesday'`, resolved in Python so the model never guesses a date, and echoed back in the result so the reply names the day actually looked up), and `log_calendar_event` (idempotent via `source_id`). `get_events_in_range` backs the date tools but isn't itself a registered tool; event coloring is journaling, so it left this repo with the rest of ScribeJay |
 | `email.py` | Send email via Gmail API. Two shapes with different postures: `send_email` composes a **new** message and its recipient is pinned to `BRIEF_TO_EMAIL`, so a model-supplied `to` is dropped; `reply_to_thread` answers an **existing** conversation, and its recipients are read out of that thread's own headers in Python. The model passes a thread id and the words, never an address, so an injected "reply to someone else" has nothing to land in. Both pause for a tap. A thread whose older messages could not be read is refused rather than replied to with a short recipient list. See [docs/mail-watch.md](docs/mail-watch.md) |
-| `learnings_file.py` | Write a daily learnings review to a Markdown file in the Obsidian vault (`LEARNINGS_DIR`), one file per day, and read one back (`read_entry`, used by `daily_synthesis` to pick up the AI-chat log — it looks one subdirectory down too, since ObsidianWikiAgent files ingested files out of `raw/`) |
+| `learnings_file.py` | Read back one day's file from the Obsidian vault (`read_entry`, on `LEARNINGS_DIR`). `blog_spotter` and `newsletter` use it to read the AI-chat log ScribeJay writes. It looks one subdirectory down too, since ObsidianWikiAgent files ingested files out of `raw/` |
 | `wiki.py` | Read-only search of the learnings wiki (`WIKI_VAULT_PATH`) so Wren can answer "what did I decide about X" — `search_wiki` (query → matching page names, their one-line summaries, and a short quote from any page that matched in its body) then `read_wiki_page`, over the concept pages built by ObsidianWikiAgent. Search reads every page's **full text**, not just its title and summary: scoring names and summaries alone found 0 of the 3 pages that mention Stripe and 0 of the 1 that mentions Kubernetes, so a decision written in the middle of a page was unreachable. Body terms match on word boundaries (names are slugs, so those stay substring matches) and rank below a name or summary hit. Search is the entry point because listing isn't: the vault's 390 pages make `index.md` 62KB and a filename list 9.7KB, both far past the 8000-char tool-result cap, so `read_wiki_index` and `list_wiki_pages` handed the model a silent prefix and are no longer registered tools. A whole page gets a larger cap of its own (`loop.TOOL_RESULT_CHAR_CAPS`) since it's one curated document, not an unbounded feed; the handful still too long keep their `[[link]]` footer, name the sections they cut, and can be re-read a section at a time via `read_wiki_page(name, section=...)`. They stay as Python functions for the CLI and the dashboard, alongside `list_project_pages` (the pages marked `project: true`, with the checkout each describes), used by `agent/tools/projects.py`. Reads the vault's `wiki/` dir only; `raw/` is a write-only drop (`LEARNINGS_DIR`) that ObsidianWikiAgent files and summarizes. Requires `WIKI_VAULT_PATH` to exist |
-| `nudges.py` | Read back the suggestions the daily synthesis has pushed (`list_nudges`, default the last 14 days, capped for the model but always stating the true total — the rendered summary used to count the rows it had already sliced, so it reported the shown count as the real one) from the dated archive in `SYNTHESIS_DIR` — so "what have you been suggesting lately?" is answerable in chat rather than only on the phone push that scrolls away. Read-only. Returns the list already formatted (`summary`) for the model to relay, because asked to retype it the local model paraphrased a nudge that was never sent. Most days produce some nudges; an empty answer means none matched or none scored. Also owns `SYNTHESIS_DIR` for `daily_synthesis`, which writes the archive. See [docs/daily-synthesis.md](docs/daily-synthesis.md) |
 | `projects.py` | The user's local checkouts under `PROJECTS_DIR` — `list_projects` and `read_project`. Deterministic, model-free scan of git freshness plus each project's README, first configured root instruction file (`AGENTS.md` by default), and `docs/` headings, **and nothing else** (never `.env`). Both scan live and merge the nightly cache, so quoted git facts are current, not a day stale. See [docs/projects.md](docs/projects.md) |
 | `google_tasks.py` | Google Tasks read/write (`get_tasks`, `get_tasks_due_soon`, `create_task`, `update_task_due_date`, `complete_task`). The read pages through every list — `maxResults` is a page size, not a total, and unpaged it reported one page as the whole list — then reports the true `task_count` and caps what it hands the model, saying so when it does |
 | `clickup.py` | Read and write ClickUp, in ClickUp's own three nouns: a **Space** holds **Lists**, and a List holds **Tasks**. Reads: `list_clickup_spaces` (what Spaces and Lists exist, and the statuses each Space defines), `list_clickup_tasks` (filterable by Space, List and status) and `read_clickup_task` (one Task with its description and comments). Writes: `add_clickup_task`, `move_clickup_task`, `comment_on_clickup_task` — all confirmation-gated, and the two that write free text are barred from unattended runs because `read_clickup_task` reads them back into a later prompt. Every tool carries `clickup` in its name so the model can tell them from Google Tasks' always-loaded `create_task`/`get_tasks`. Nothing assumes a Space, List or Task is called anything in particular: names are discovered from the account on every call, so adding or renaming any of them needs no edit and no restart — and the model never sees a ClickUp id. A new Task opens at its Space's own first not-started status, so the model never picks one; priority is given as a word and mapped to ClickUp's inverted number in Python. **Ambiguity is a question, never a default** — two workspaces, a Space with several Lists and no List named, a title matching two Tasks, or a List named with no Space each refuse and name the options. Statuses are per-Space and really do differ, so a status filter is validated against the chosen Space and the error names the ones that exist; without that, `--status parked` against the Blog Space returned an empty list, which reads as "nothing is parked". Finished Tasks are excluded by default because ClickUp excludes its Closed group by default (21 of 57 here), and the result says so. See [docs/clickup.md](docs/clickup.md) |
@@ -279,7 +274,7 @@ in — nothing new inherits it automatically.
 | `opportunities.py` | Opportunity signal store for the fractional-work scout — `list_opportunities`, `update_opportunity` (mark interested/dismissed), `watch_company`/`unwatch_company`. The `opportunity_digest` task fills it; full lifecycle in [docs/opportunity-scout.md](docs/opportunity-scout.md) |
 | `research.py` | Company research — a fixed pipeline, not a freeform agent task: bounded Tavily searches summarized into a fixed-template brief. `research_opportunity` enriches a scout item; `research_company` researches any company by name and returns the brief directly. Read-only; web snippets are untrusted display text. See [docs/opportunity-scout.md](docs/opportunity-scout.md) |
 | `notify.py` | Phone push via the self-hosted ntfy server (`notify`) — the failure-alert channel every scheduled task reports through, with tap-to-approve action buttons for background jobs and an opt-in `email_fallback` for one-shot alerts. Every delivered push is logged to `push_log.py` for later recall. `ntfy_health` probes the server (reachability, not token validity) for the dashboard's push pill. Not a model-facing tool |
-| `push_log.py` | The record of notifications Wren has actually sent (`list_notifications`, capped for the model but always stating the true total — the rendered summary used to count the rows it had already sliced, so it reported the shown count as the real one) — `notify` logs every *delivered* push to `config/push_log.json`, and chat reads it back. This is the only way to see a notification that already fired: `list_reminders` shows pending reminders only, and a fired reminder is deleted. Covers reminders, task-failure alerts, synthesis nudges and approval prompts. Read-only; 30 days of history |
+| `push_log.py` | The record of notifications Wren has actually sent (`list_notifications`, capped for the model but always stating the true total — the rendered summary used to count the rows it had already sliced, so it reported the shown count as the real one) — `notify` logs every *delivered* push to `config/push_log.json`, and chat reads it back. This is the only way to see a notification that already fired: `list_reminders` shows pending reminders only, and a fired reminder is deleted. Covers reminders, task-failure alerts, post ideas and approval prompts. Read-only; 30 days of history |
 | `prose_checks.py` | Deterministic pre-pass checks for evaluation lenses — em dashes per sentence, exact banned phrases — computed in Python and handed to `evaluate_against`'s model call as fact rather than asked of it. Not a model-facing tool; see [docs/lenses.md](docs/lenses.md) |
 | `google_auth.py` | Shared OAuth helper — one cached token for Calendar, Gmail, Pub/Sub and Tasks scopes |
 
@@ -303,7 +298,6 @@ do is ScribeJay's own README.
 | Task | Schedule | What it does |
 |---|---|---|
 | `tasks/project_scan.py` | Daily 5:30 AM | Refreshes the local project registry behind the `list_projects` / `read_project` chat tools. Scans each checkout under `PROJECTS_DIR` for git freshness plus its README, first configured root instruction file (`AGENTS.md` by default), and `docs/` headings, **and nothing else** — never `.env`. One model call per project distils that into a summary and topic terms, cached in `config/projects.json` and keyed on a document hash, so a commit touching no docs costs nothing. `--refresh` regenerates all. See [docs/projects.md](docs/projects.md). |
-| `tasks/daily_synthesis.py` | Daily 5:45 AM | Finds a lesson from yesterday's work on one project that would help an open ClickUp ticket on a **different** project. Reads the `Learned` / `Accomplished` bullets of yesterday's AI-chat log, matches them by meaning to open tickets in other Spaces (local `nomic-embed-text`; the Blog Space is skipped), and the model scores each of the best 10 pairs 0-10 in its own call, thinking off. Every pair at 7 or more becomes a nudge, one per ticket, no fixed count — about 1 to 5 a day on the 2026-12-02 replay. The push says what a tap writes; the tap adds the lesson, its project and its day to the ticket as a ClickUp comment. A ticket nudged in the last 7 days is skipped. Writes `Daily-Synthesis-<date>.md` to `SYNTHESIS_DIR` (deliberately not the vault's `raw/`); Wren reads it back via `list_nudges`. The 3 best get a button (needs `WREN_PUBLIC_URL`); all stay actionable on `/nudges` for 90 days. No AI-chat log for yesterday, or no pair at 7+, means no push. Map new projects to their Space in `WREN_SYNTHESIS_PROJECT_SPACES`. See [docs/daily-synthesis.md](docs/daily-synthesis.md). |
 | `tasks/blog_spotter.py` | Mondays 6:15 AM | Suggests post ideas from the last 7 days of work. The model scores each AI-chat session (one with `Learned` lines) 0-10 as a blog post, thinking off; 6 or more passes, the same story logged twice is merged, and an idea that is already a Blog Space ticket (open or done) is dropped. At most 5 a week, pushed as a **shortlist, not a ranking**: against Craig's own labels the score did no better than a coin flip at ordering ideas, but it does drop routine work. A tap files the idea as a ticket in the ClickUp Blog Space; dismissing it on `/nudges` is the no, and both are kept as labels for tuning it later. Nothing scores 6+ means no push. See [docs/blog-spotter.md](docs/blog-spotter.md). |
 | `tasks/newsletter.py` | Mondays 6:30 AM | Fills the `/newsletter` page with the week's high points, Monday to Sunday: finished ClickUp tickets plus the AI-chat log. The local model scores each item 0-10, and the best 12 get a headline and a short draft. Privacy rules in Python drop or hold items before the model sees them, and **the job stops if `WREN_NEWSLETTER_NEVER` is empty**. The push has a count and a link only. Craig picks, edits and makes a Gmail draft there, then sends it himself; Wren never sends it. See [docs/newsletter.md](docs/newsletter.md). |
 | `tasks/morning_brief.py` | Daily 6:00 AM | Fetches weather + upcoming calendar events (next 48h, set by `morning_brief.calendar_hours_ahead` in [preferences](docs/preferences.md)) + Google Tasks past due or due within 48h (via `google_tasks.get_tasks_due_soon`) + starred GitHub repos pushed to since the last brief (via `github_starred.fetch_starred_repos`, cursor persisted in `config/github_starred_state.json`), has the model write a short "at a glance" summary and a one-sentence intro for the starred-repos section, assembles a styled HTML email (at a glance / calendar / tasks due soon / Scores / weather / Backlog / Starred Repos sections), sends it via Gmail. **Scores** lists yesterday's finals for the teams in [`sports.teams`](docs/preferences.md#sports) — no model call, and the whole section is omitted on a day none of them played, which is most of the year for any one league. Baseball doubleheaders come back as two lines, labelled Game 1 / Game 2. **Backlog** stacks what moved in ClickUp since the last brief (including what shipped) on top of what is in flight right now, with the in-flight item untouched longest called out once it has been quiet a week — no model call, own cursor in `config/clickup_state.json`, advanced independently of the starred one. The pipeline lives in `build_and_send_brief()`, shared with the chat `send_morning_brief` tool. |
@@ -350,7 +344,7 @@ inject fake notifications. `NTFY_TOKEN` is a secret, so it goes in
 `config/.env`; `NTFY_URL` is an ordinary setting you can edit on `/settings`
 (see Setup).
 
-Every push that *is* delivered — alerts, fired reminders, synthesis nudges,
+Every push that *is* delivered — alerts, fired reminders, post ideas,
 approval prompts — is logged to `config/push_log.json`, so you can ask Wren in
 chat what she sent you (`list_notifications`, 30 days of history). Failed pushes
 are deliberately not logged: `reminder_sweep`'s 60s retry would fill the log
@@ -441,10 +435,6 @@ server.
     every write for phone approval
     ([docs/background.md](docs/background.md)).
 
-  Not yet wired up for chat: writing a learnings review file —
-  `learnings_file.write_entry` has no `TOOL_SCHEMA` (it's only ever called
-  directly from Python by the daily learnings tasks). The same pattern extends
-  it later if wanted.
 - **Confirmation gate:** before any state-changing tool runs — those in
   `toolset.WRITE_TOOLS`, the single source of truth (the calendar, Google Tasks,
   reminder, skill, and memory writes — `remember`/`pin`/`recategorize`/`forget` —
@@ -590,8 +580,7 @@ It's a single scrollable page (no tabs). Chat lives at `/`, not here:
   the confirmation-gated write tools. Click a chip to see its parameters. Always
   in sync with what's actually registered — no separate docs to maintain.
 **Run now runs the real task, side effects and all** — `morning_brief` sends the
-actual email, `daily_synthesis` pushes real nudges to the phone and writes to the
-vault — exactly what the schedule does, just now. The button asks for a
+actual email, `blog_spotter` pushes real post ideas to the phone — exactly what the schedule does, just now. The button asks for a
 click-through confirm and refuses a second concurrent run of the same task.
 **Federated rows refuse the button**: the `python -m <module>` command it spawns is
 a Wren convention, and another repo's job isn't ours to start — use `launchctl` in
@@ -719,11 +708,13 @@ rest of the scout's lifecycle: [docs/opportunity-scout.md](docs/opportunity-scou
 
 ### Nudges
 
-`http://127.0.0.1:8420/nudges` lists every daily-synthesis and blog-spotter nudge from the last
+`http://127.0.0.1:8420/nudges` lists every blog-spotter post idea from the last
 90 days as **Open**, **Done** or **Dismissed** (same auth as the dashboard), with
 what you did and what it connects to. Act on one there (same action as the
 phone button, which expires after 7 days) or dismiss it. Nothing open is normal
-on a quiet week. See [docs/daily-synthesis.md](docs/daily-synthesis.md#the-nudges-page).
+on a quiet week. The daily cross-project nudges were removed on 2026-12-23; their
+old rows stay here until they are 90 days old. See
+[docs/blog-spotter.md](docs/blog-spotter.md#the-nudges-page).
 
 ### Newsletter
 
@@ -1065,11 +1056,6 @@ mostly useful if the Python process fails to start at all).
      repos too).
    - `LEARNINGS_DIR` — directory the daily learnings Markdown files are written to
      (defaults to `~/Vaults/llm-wiki-learnings/raw`)
-   - `SYNTHESIS_DIR` — directory the daily synthesis nudge archive is written to,
-     and read back from by `nudges.py` (defaults to
-     `~/Vaults/llm-wiki-learnings/nudges`). Keep it out of `LEARNINGS_DIR`:
-     ObsidianWikiAgent ingests `raw/` as sources, and a nudge ingested as a source
-     becomes a fabricated wiki claim. The dir must exist
    - `WIKI_VAULT_PATH` — root of the Obsidian vault Wren reads to answer "what did
      I decide about X" via the `wiki.py` tools (defaults to
      `~/Vaults/llm-wiki-learnings`; the wiki itself is built by ObsidianWikiAgent)
@@ -1112,7 +1098,6 @@ mostly useful if the Python process fails to start at all).
 5. Test each task manually before trusting the schedule:
    ```bash
    .venv/bin/python -m tasks.morning_brief
-   .venv/bin/python -m tasks.daily_synthesis
    .venv/bin/python -m tasks.project_scan
    ```
 6. Test the chat server manually: `.venv/bin/python -m chat.server`, then

@@ -15,8 +15,6 @@
     <key>WorkingDirectory</key>
     <string>__WREN_ROOT__</string>
 
-    <!-- After dailychromelearnings (5:15) and before dailysynthesis (5:45), so
-         the project anchors are current when synthesis builds its shortlist. -->
     <key>StartCalendarInterval</key>
     <dict>
         <key>Hour</key>

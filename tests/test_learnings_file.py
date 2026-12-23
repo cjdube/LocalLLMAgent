@@ -1,5 +1,5 @@
-"""Tests for agent.tools.learnings_file — the local Markdown write that backs the
-daily learnings reviews, and the read-back one task uses on another's output.
+"""Tests for agent.tools.learnings_file — reading back the daily
+learnings reviews ScribeJay writes.
 
 LEARNINGS_DIR is read fresh in _learnings_dir() on every call, so pointing it at a
 tmp_path via monkeypatch fully isolates these from the real vault.
@@ -12,38 +12,10 @@ from agent.tools import learnings_file as lf
 DAY = date(2026, 7, 12)
 
 
-def test_write_entry_names_by_prefix_and_date(tmp_path, monkeypatch):
+def test_read_entry_reads_a_file_at_the_top(tmp_path, monkeypatch):
     monkeypatch.setenv("LEARNINGS_DIR", str(tmp_path))
-    result = lf.write_entry("## Daily Log\n\ncontent", "Daily-Chrome", DAY)
-
-    expected = tmp_path / "Daily-Chrome-2026-07-12.md"
-    assert result == {"written": True, "path": str(expected)}
-    assert expected.read_text() == "## Daily Log\n\ncontent"
-
-
-def test_write_entry_missing_dir_errors_without_creating(tmp_path, monkeypatch):
-    missing = tmp_path / "missing-learnings-dir"
-    monkeypatch.setenv("LEARNINGS_DIR", str(missing))
-    result = lf.write_entry("anything", "Daily-YouTube", DAY)
-
-    assert "error" in result and "not found" in result["error"]
-    assert not missing.exists()  # errored instead of creating a stray tree
-
-
-def test_write_entry_honors_an_explicit_directory(tmp_path, monkeypatch):
-    # daily_synthesis writes its nudge archive outside LEARNINGS_DIR this way.
-    monkeypatch.setenv("LEARNINGS_DIR", str(tmp_path))
-    other = tmp_path / "nudges"
-    other.mkdir()
-    result = lf.write_entry("nudge", "Daily-Synthesis", DAY, directory=other)
-
-    assert result["path"] == str(other / "Daily-Synthesis-2026-07-12.md")
-    assert not (tmp_path / "Daily-Synthesis-2026-07-12.md").exists()
-
-
-def test_read_entry_round_trips_a_written_file(tmp_path, monkeypatch):
-    monkeypatch.setenv("LEARNINGS_DIR", str(tmp_path))
-    lf.write_entry("## AI Chat Learnings\n\n- a topic", "AI-Chat-Learnings", DAY)
+    (tmp_path / "AI-Chat-Learnings-2026-07-12.md").write_text(
+        "## AI Chat Learnings\n\n- a topic")
 
     assert lf.read_entry("AI-Chat-Learnings", DAY) == {
         "content": "## AI Chat Learnings\n\n- a topic"}

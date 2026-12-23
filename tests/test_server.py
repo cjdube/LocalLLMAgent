@@ -115,7 +115,7 @@ _AUTH_EXEMPT = {
     "login",       # the auth endpoint itself
     "static",      # static assets, no user data
     "bg_resolve",  # token-authenticated instead; see docs/security-model.md
-    "nudges.nudge_act",  # same: a synthesis nudge's ntfy button
+    "nudges.nudge_act",  # same: a nudge's ntfy button
     "auth.logout",  # only clears the caller's own cookie; nothing to protect
 }
 # Page routes render the login form (200) rather than a JSON 401 — a browser

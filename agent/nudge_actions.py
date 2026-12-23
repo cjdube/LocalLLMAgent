@@ -1,19 +1,17 @@
-"""The one-tap actions on a daily-synthesis or blog-spotter nudge.
+"""The one-tap actions on a nudge.
 
-tasks/daily_synthesis.py pushes every "a lesson from project A fits a ticket
-in project B" nudge that scores MIN_NUDGE_SCORE or more each morning (no fixed
-count). Each nudge carries one ntfy button, and the tap does the action here, in
-Python, with no model call:
+tasks/blog_spotter.py pushes a short list of post ideas each week. Each nudge
+carries one ntfy button, and the tap does the action here, in Python, with no
+model call:
 
-- **ticket** — a ClickUp comment on the ticket in project B holding the
-  *facts*: the lesson word for word, the project it came from, and its day.
-  Not the model's line: the comment is a record on the ticket, and a model's
-  paraphrase is not something to file there.
 - **blog** — a new ticket in the ClickUp Blog Space (tasks/blog_spotter.py), at
   that Space's opening status: the post idea's lesson as the title, and the
   session's own Learned lines, its project and day, and the spotter's reason as
   the description. Craig runs the blog from ClickUp; these nudges are only
   top-of-funnel ideas, and a tap is how one becomes a ticket.
+- **ticket** — a ClickUp comment with a lesson from another project. The daily
+  job that made these was removed on 2026-12-23, so no new ones appear; the old
+  rows can still be tapped on /nudges until they age out (RETENTION_DAYS).
 
 The tap is the approval — the user read the nudge and chose it — so there is no
 second confirmation. Rows from before 2026-12-02 may carry the retired "wiki"
@@ -23,7 +21,7 @@ Each pushed nudge is a row in config/nudge_actions.json, kept RETENTION_DAYS.
 That page is the second way to say yes: it lists every row and calls perform()
 or dismiss() here, so a nudge not tapped on the day is not lost. A button's
 token names one row and is signed with the Flask secret, like the background
-approvals, and lives _TOKEN_MAX_AGE_S: a 5:45 AM push read at lunch must still
+approvals, and lives _TOKEN_MAX_AGE_S: an early-morning push read at lunch must still
 work, and after a week the page is the way in. Single-use falls out of the
 row's `done` stamp. The `done` and `dismissed` stamps are also the record of
 which nudges were acted on.
@@ -43,7 +41,7 @@ from agent.tools.clickup import (add_clickup_task, comment_on_clickup_task,
 _ROOT = Path(__file__).resolve().parent.parent
 _STORE_PATH = _ROOT / "config" / "nudge_actions.json"
 
-# Long enough to review a backlog on /nudges; ~3 rows a day keeps the file small.
+# Long enough to review a backlog on /nudges; a few rows a week keeps the file small.
 RETENTION_DAYS = 90
 _TOKEN_MAX_AGE_S = 7 * 86400
 _TOKEN_SALT = "nudge-act"
@@ -79,31 +77,6 @@ def _store(rows: list) -> list:
             data["nudges"].append(row)
         atomic_write_json(_STORE_PATH, data)
     return rows
-
-
-def record(day, tagged: list) -> list:
-    """Store each (text, pair) nudge; return one row per nudge, same order.
-    `pair` is a tasks/daily_synthesis.py candidate: a lesson and a ticket."""
-    rows = []
-    for text, pair in tagged:
-        lesson, ticket = pair["lesson"], pair["ticket"]
-        rows.append({
-            "day": f"{day:%Y-%m-%d}",
-            "text": text,
-            "action": "ticket",
-            "target": ticket["title"],
-            # What the tap comments on. The title is for reading only: it can be
-            # renamed, or shared, in the weeks a row stays tappable.
-            "task_id": ticket.get("id"),
-            "target_kind": f"open ticket in {ticket['space']}",
-            "evidence": [{"kind": f"{lesson['kind'].lower()} in {lesson['project']}",
-                          "text": lesson["text"], "urls": []}],
-            # Cosine similarity of the two embeddings: what made the candidate.
-            "match_score": round(pair.get("similarity", 0), 3),
-            # The judge's 0-10 quality score (tasks/daily_synthesis.py:judge).
-            "score": pair.get("judge_score"),
-        })
-    return _store(rows)
 
 
 def record_blog(ideas: list) -> list:
@@ -220,15 +193,6 @@ def dismiss(nudge_id: str) -> dict:
         row["dismissed"] = datetime.now().isoformat(timespec="seconds")
         atomic_write_json(_STORE_PATH, data)
     return {"dismissed": True, "row": row}
-
-
-def recent_targets(days: int) -> set:
-    """Ticket titles nudged in the last `days` days, for the repeat filter.
-    Ticket nudges only: a blog row's target is a post idea, not a ticket."""
-    cutoff = (datetime.now() - timedelta(days=days)).isoformat()
-    return {n["target"] for n in _load()["nudges"]
-            if n.get("action") == "ticket" and n.get("target")
-            and n.get("created", "") >= cutoff}
 
 
 def all_rows() -> list:

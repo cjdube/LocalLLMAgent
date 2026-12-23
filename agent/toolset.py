@@ -84,7 +84,6 @@ from agent.tools.memory import (
     recategorize,
     remember,
 )
-from agent.tools.nudges import TOOL_SCHEMA as NUDGES_SCHEMA, list_nudges
 from agent.tools.opportunities import (
     OPPORTUNITY_TOOL_SCHEMAS,
     list_opportunities,
@@ -175,7 +174,6 @@ TOOLS = [
     EVALUATE_AGAINST_SCHEMA,
     GAMES_SCHEMA,
     *PROJECT_TOOL_SCHEMAS,
-    NUDGES_SCHEMA,
     *MAIL_TOOL_SCHEMAS,
     *CLICKUP_TOOL_SCHEMAS,
     *SETUP_INFO_TOOL_SCHEMAS,
@@ -249,8 +247,6 @@ DISPATCH = {
     # Read-only: scans the local checkouts and reads the cached registry.
     "list_projects": list_projects,
     "read_project": read_project,
-    # Read-only: reads the dated nudge archive daily_synthesis wrote. Writes nothing.
-    "list_nudges": list_nudges,
     # Read-only against ClickUp.
     "list_clickup_spaces": list_clickup_spaces,
     "list_clickup_tasks": list_clickup_tasks,
@@ -375,7 +371,7 @@ MAIL_JOB_SAFE_TOOLS = frozenset({
     # either can reach is fixed by a settings key, so an injected email cannot
     # aim them anywhere.
     "describe_setup", "search_docs", "read_doc",
-    "list_notifications", "list_nudges", "list_opportunities",
+    "list_notifications", "list_opportunities",
     "list_projects", "read_project", "list_games",
     # Fixed first-party feeds: the account is the user's and the destination is
     # not a parameter, so an injected email cannot aim them anywhere.
@@ -452,7 +448,7 @@ CORE_TOOL_NAMES = [
     "search_web",
     "remember", "pin", "recall", "recategorize", "archive", "forget",
     "list_reminders",
-    # Core rather than a deferred group, unlike list_nudges: "did you ping me
+    # Core rather than a deferred group: "did you ping me
     # about X?" arrives in wording no keyword list reliably catches, a missed
     # pre-load is silent, and the failure mode of the miss is a fabricated
     # notification rather than a shrug.
@@ -478,7 +474,6 @@ TOOL_GROUP_NAMES = {
     "games": ["list_games"],
     "sports": ["fetch_scores"],
     "projects": ["list_projects", "read_project"],
-    "nudges": ["list_nudges"],
     "taskedits": ["create_task", "update_task_due_date", "complete_task"],
     "reminders": ["set_reminder", "cancel_reminder"],
     "mail": ["search_mail", "read_email", "reply_to_thread"],
@@ -519,10 +514,6 @@ _GROUP_BLURBS = {
                  "only for changing them.",
     "reminders": f"Set a reminder on {_NAME}'s phone for a future time, or cancel "
                  "one he has pending. Listing what is pending needs no load.",
-    "nudges": "The suggestions the daily synthesis has pushed to him — 'you looked "
-              "at X, it fits your Y note'. Load this for any ask about what you have "
-              "suggested, recommended or noticed; the ones that were sent are only "
-              "the ones the tool returns, never ones you recall.",
     "mail": f"{_NAME}'s email — search his mailbox, read a conversation, and "
             "reply on one. His mail is not something you know: only the messages "
             "the tools return exist, and if a search finds nothing, say so.",
@@ -626,11 +617,6 @@ GROUP_KEYWORDS = {
     # would drag this group onto every memory turn.
     "reminders": ["remind", "ping me", "nudge me", "wake me", "alert me",
                   "let me know at", "let me know in", "tell me at", "tell me in"],
-    # Prefix cues, so "suggest" covers suggested/suggestion and "notice" covers
-    # noticed. "suggest"/"recommend" will occasionally load this group for an
-    # unrelated ask ("suggest a restaurant") — one extra schema, and the tool's
-    # own description keeps it from being called for anything but the archive.
-    "nudges": ["nudge", "synthesis", "suggest", "recommend", "connection", "notice"],
     # "email" and "mail" also cue the `brief` group (send_email lives there),
     # so both load — two extra schemas, and each tool's description keeps the
     # read and the send apart. "inbox"/"wrote"/"reply" are the ways in that

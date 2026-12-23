@@ -6,6 +6,8 @@ from datetime import datetime
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
+import requests
+
 from agent import config
 from agent.tools.notify import notify
 
@@ -86,3 +88,33 @@ def notify_failure(task_name: str, detail: object, logger: logging.Logger = None
     except Exception:
         if logger:
             logger.exception("notify_failure raised while sending the failure push")
+
+
+def project_spaces() -> dict:
+    """WREN_SYNTHESIS_PROJECT_SPACES as {project: space}. Malformed pairs are
+    skipped, not fatal: an unlisted project just counts as its own area."""
+    raw = config.getenv("WREN_SYNTHESIS_PROJECT_SPACES", "")
+    pairs = (p.split("=", 1) for p in raw.split(",") if "=" in p)
+    return {k.strip(): v.strip() for k, v in pairs if k.strip() and v.strip()}
+
+
+# Local embedding model, served by the same Ollama as the judge. Nothing leaves
+# the machine. Callers add its documented task prefixes ("clustering: ").
+EMBED_MODEL = "nomic-embed-text"
+EMBED_TIMEOUT_S = 120
+_EMBED_BATCH = 64
+
+
+def embed(texts: list) -> list:
+    """One vector per text from the local Ollama. Raises on failure: a
+    caller that cannot embed has a broken run, not a quiet day."""
+    host = config.getenv("OLLAMA_HOST", "http://localhost:11434").rstrip("/")
+    vectors = []
+    for i in range(0, len(texts), _EMBED_BATCH):
+        r = requests.post(f"{host}/api/embed", timeout=EMBED_TIMEOUT_S,
+                          json={"model": EMBED_MODEL, "input": texts[i:i + _EMBED_BATCH]})
+        r.raise_for_status()
+        vectors += r.json()["embeddings"]
+    if len(vectors) != len(texts):
+        raise RuntimeError(f"embedder returned {len(vectors)} vectors for {len(texts)} texts")
+    return vectors

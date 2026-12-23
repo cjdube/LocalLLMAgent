@@ -237,8 +237,8 @@ def score_task(case: dict, raw: str, parsed, parse_error: str | None) -> dict:
         "parse_error": parse_error,
         "result_count": count,
         "expect_count": expect,
-        # None when the case has no fixed count (daily_synthesis, where silence
-        # is a legitimate answer) — scored on non_empty alone there.
+        # None when the case has no fixed count (silence is a
+        # legitimate answer) — scored on non_empty alone there.
         "complete": None if expect is None else (count == expect),
         "raw_chars": len(raw or ""),
     }

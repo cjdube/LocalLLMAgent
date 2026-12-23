@@ -1,10 +1,7 @@
-"""Helpers for the daily activity reviews, used here by tasks/daily_synthesis.py.
+"""Helpers for tasks that read the activity record: the prior day, and the
+subjects kept out of every review (tasks/blog_spotter.py, tasks/newsletter.py).
 
-The shape is: resolve the prior day, read the day's data, judge it with the
-model, then persist to the Obsidian vault (emailing the draft if the vault write fails, so an entry is never silently
-lost).
-
-ScribeJay's journaling entries follow the same shape and once shared this file.
+ScribeJay's journaling tasks once shared this file.
 They no longer do: journaling left for its own repo on 2026-08-30 and took a COPY
 of these helpers with it (~/Projects/ScribeJay/scribejay/activity.py). The two are
 separate repos now, not two callers of one module — nothing here may import that
@@ -21,9 +18,6 @@ from zoneinfo import ZoneInfo
 
 from agent import prefs
 from agent.tools.calendar import _local_timezone
-from agent.tools.email import send_email
-from agent.tools.learnings_file import write_entry
-from tasks._common import notify_failure
 
 
 def prior_day(now: datetime | None = None) -> tuple[datetime, datetime, "datetime.date"]:
@@ -51,27 +45,3 @@ def is_excluded_text(text: str) -> bool:
     out of the vault entirely rather than to classify it precisely."""
     blob = (text or "").lower()
     return any(k in blob for k in _EXCLUDED_KEYWORDS)
-
-
-def persist_or_email(content: str, prefix: str, day, subject: str,
-                     task_name: str, logger, directory=None) -> dict:
-    """Write `content` to the vault as <prefix>-<day>.md; if the write fails
-    (e.g. the vault dir is missing), email the draft instead so it's never lost.
-    Both paths failing is a hard failure (alert + raise), matching the contract
-    the retired weekly task established. `directory` overrides the default
-    LEARNINGS_DIR target for callers writing outside the vault's ingest queue."""
-    write_result = write_entry(content, prefix, day, directory=directory)
-    logger.info(f"write_entry -> {write_result}")
-    if "error" in write_result:
-        logger.warning("File write failed — emailing the draft so it isn't lost")
-        notify_failure(task_name, "vault write failed — draft emailed instead", logger)
-        email_result = send_email(subject=subject, body=content)
-        logger.info(f"send_email -> {email_result}")
-        if "error" in email_result:
-            # send_email returns error dicts rather than raising, so check it:
-            # both persistence paths failing must surface as a failed run.
-            raise RuntimeError(
-                "vault write AND email fallback both failed: "
-                f"{email_result['error']}"
-            )
-    return write_result

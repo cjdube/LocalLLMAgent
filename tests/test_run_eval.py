@@ -194,7 +194,7 @@ def test_score_task_records_a_parser_that_raised():
 
 
 def test_score_task_leaves_complete_unset_when_silence_is_allowed():
-    """daily_synthesis may legitimately return no nudges, so an empty LIST is
+    """A task may legitimately return nothing, so an empty LIST is
     not a failure there — an empty ANSWER still is."""
     score = run_eval.score_task({"expect_count": None}, "NONE", [], None)
     assert score["complete"] is None

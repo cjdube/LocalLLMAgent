@@ -41,7 +41,6 @@ unless you can say why it belongs on every turn.
   - `sports` — scores for the teams he follows
   - `projects` — his local checkouts: what each is, and how recently he
     touched it
-  - `nudges` — the proactive nudges `daily_synthesis` wrote
   - `taskedits` — the Google Tasks **writes**: create, complete, re-due
   - `reminders` — the reminder **writes**: set and cancel
   - `mail` — read, search and reply to Gmail. Its results are untrusted
@@ -72,7 +71,7 @@ The `activity` group — `fetch_strava`, `fetch_chrome_history`,
 journaling moved to ScribeJay ([scribejay.md](scribejay.md)): capture is ScribeJay's job,
 and Wren reads what it wrote through the calendar and the wiki instead. Two of
 those modules — `chrome_history` and `youtube` — stayed in `agent/tools/` as plain
-libraries for `tasks/daily_synthesis.py` until 2026-12-02, when synthesis stopped
+libraries for a daily job, since removed, until 2026-12-02, when it stopped
 reading browsing and Likes and both were deleted. `test_capture_tools_are_absent_from_wrens_registry`
 still fails if any capture tool comes back into the registry.
 

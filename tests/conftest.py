@@ -55,9 +55,8 @@ names). Neither writes anything; both make an assertion depend on the machine.
 The learnings tasks write reviews to `LEARNINGS_DIR` — the user's Obsidian vault
 under ~/Vaults. Tests stub the writer per-test, but redirect LEARNINGS_DIR to
 tmp_path suite-wide as the backstop, so a missed stub lands a fixture file in a
-throwaway dir, never in the real vault. `SYNTHESIS_DIR` and `CORRESPONDENCE_DIR`
-are two more real vault paths written by tasks that deliberately stay out of the
-ingest queue, and get the same treatment.
+throwaway dir, never in the real vault. `CORRESPONDENCE_DIR` is another
+real vault path, kept out of the ingest queue, and gets the same treatment.
 
 Those same `main()` calls also reach `notify_failure` on a failure path (e.g.
 strava_download's partial-failure alert), which POSTs to the real ntfy server when
@@ -334,11 +333,7 @@ def _no_external_task_roots(monkeypatch):
 def _isolate_learnings_dir(tmp_path, monkeypatch):
     # learnings_file._learnings_dir() reads this env at call time.
     monkeypatch.setenv("LEARNINGS_DIR", str(tmp_path))
-    # daily_synthesis archives its nudges outside the ingest queue, in its own
-    # vault dir — a second real path under ~/Vaults, so it gets the same
-    # backstop (daily_synthesis._synthesis_dir() also reads it at call time).
-    monkeypatch.setenv("SYNTHESIS_DIR", str(tmp_path))
-    # daily_correspondence writes to a third real path under ~/Vaults, kept out
+    # daily_correspondence writes to a second real path under ~/Vaults, kept out
     # of the ingest queue on purpose (correspondence._correspondence_dir also
     # reads it at call time), so it gets the same backstop.
     monkeypatch.setenv("CORRESPONDENCE_DIR", str(tmp_path))
@@ -430,8 +425,8 @@ def _isolate_remaining_config_stores(tmp_path, monkeypatch):
     # so fixture data here could otherwise start or silence real jobs later.
     monkeypatch.setattr(_startup_recovery, "STORE_PATH", tmp_path / "startup_recovery.json")
     # The local project registry. load_registry() resolves this at
-    # call time, so this one redirect covers the task that writes it, the chat
-    # tools that read it, and daily_synthesis's project anchors.
+    # call time, so this one redirect covers the task that writes it and the
+    # chat tools that read it.
     monkeypatch.setattr(_projects_tool, "PROJECTS_PATH", tmp_path / "projects.json")
     # The Gmail watcher's watermark, watch expiry and seen-message set. Both the
     # always-on watcher and the daily renewal job write it, and every function in
@@ -506,12 +501,12 @@ def _block_clickup_egress(monkeypatch):
 
     test_clickup.py and test_clickup_watcher.py re-patch these two per test, so
     neither notices this. It catches what those files cannot: a NEW caller
-    (tasks/daily_synthesis.py was one) whose own test file forgets to stub the
+    (tasks/blog_spotter.py was one) whose own test file forgets to stub the
     source it just added."""
     def _blocked(*a, **k):
         raise _ClickUpEgress(
             "a test reached the live ClickUp API. Stub the caller's clickup "
-            "function (e.g. monkeypatch.setattr(mod, 'open_tickets', ...)) "
+            "function (e.g. monkeypatch.setattr(mod, 'space_tickets', ...)) "
             "or clickup._get/_write."
         )
     monkeypatch.setattr(_clickup, "_get", _blocked)

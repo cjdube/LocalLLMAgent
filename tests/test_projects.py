@@ -75,8 +75,8 @@ def test_reads_readme_agent_instructions_and_doc_headings(root):
 
 def test_agents_md_counts_as_agent_instructions(root):
     # AgenticDevelopment carries AGENTS.md and no README, so before this it
-    # scanned as undocumented and got no anchor at all — a whole project the
-    # synthesis could never nudge about.
+    # scanned as undocumented and got no anchor at all — a whole project
+    # chat knew nothing about.
     _repo(root, "Agentic", {"AGENTS.md": "Agentic's house rules."}, commit=False)
 
     assert _by_name(projects.scan_projects())["Agentic"]["agent_instructions"] \

@@ -201,7 +201,7 @@ async function load() {
   const nudges = (await api("/api/nudges")).nudges || [];
   const state = n => n.done ? "done" : n.dismissed ? "dismissed" : "open";
   render(nudges.filter(n => state(n) === "open"), "open",
-    "Nothing open. The daily synthesis adds nudges here each morning it finds a connection.");
+    "Nothing open. New post ideas arrive on Monday mornings.");
   render(nudges.filter(n => state(n) === "done"), "done", "Nothing acted on yet.");
   render(nudges.filter(n => state(n) === "dismissed"), "dismissed", "Nothing dismissed.");
 }

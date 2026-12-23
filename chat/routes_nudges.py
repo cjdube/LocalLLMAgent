@@ -1,4 +1,4 @@
-"""The tap endpoint behind a daily-synthesis nudge's ntfy button, plus the
+"""The tap endpoint behind a nudge's ntfy button, plus the
 session-authenticated API behind the /nudges review page.
 
 Token-authenticated, NOT session-authenticated, like /api/bg/resolve: the

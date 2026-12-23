@@ -41,6 +41,7 @@ Repeating the item without one is noise.
 | `log_inspector` alerts on a failure that was already fixed | Accepted (2026-07-26) | The alert is true: something did break inside the 24-hour window. |
 | Old `token=` values in `logs/wren.launchd.log` | Left on purpose (2026-12-03) | Logging them was fixed. The logged values were single-use or expired within an hour, so they are spent. |
 | `agent/nudge_actions.py:perform()` holds the store lock across the ClickUp call | Deliberate | A double tap must not create two tickets. The code comment says so. |
+| No daily nudges linking a lesson to another project's ticket | Removed (2026-12-23) | 23 of the last 30 were dismissed and no follow-up was found on the 7 tapped. The "work happened but the ticket did not move" idea was closed the same day: 8 flags on 69 tickets, none real. The weekly blog ideas stay. |
 | ntfy pushes carry signed action keys | Checked (2026-12-03) | The self-hosted topic refuses anonymous reads (403), and the publish token cannot read. |
 
 ## Deferred: real, with a trigger to act

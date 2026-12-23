@@ -96,3 +96,30 @@ def test_notify_failure_logs_when_push_reports_an_error(monkeypatch):
 
     _common.notify_failure("t", "d", logger=_Logger())
     assert any("did not send" in w for w in warnings)
+
+
+def test_project_spaces_skips_malformed_pairs(monkeypatch):
+    monkeypatch.setenv("WREN_SYNTHESIS_PROJECT_SPACES",
+                       "RunApp=Join Our Run, junk, =Wren, Blog=, ScribeJay = Wren")
+    assert _common.project_spaces() == {"RunApp": "Join Our Run", "ScribeJay": "Wren"}
+
+
+def test_embed_asks_the_local_ollama_with_a_timeout(monkeypatch):
+    seen = {}
+
+    class _Resp:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"embeddings": [[0.1, 0.2]] * len(seen["json"]["input"])}
+
+    def _post(url, timeout, json):
+        seen.update(url=url, timeout=timeout, json=json)
+        return _Resp()
+    monkeypatch.setenv("OLLAMA_HOST", "http://box:11434/")
+    monkeypatch.setattr(_common.requests, "post", _post)
+    assert _common.embed(["a", "b"]) == [[0.1, 0.2], [0.1, 0.2]]
+    assert seen["url"] == "http://box:11434/api/embed"
+    assert seen["timeout"] == _common.EMBED_TIMEOUT_S
+    assert seen["json"]["model"] == _common.EMBED_MODEL

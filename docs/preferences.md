@@ -144,16 +144,16 @@ league you already follow is free.
 
 ### `learnings`
 
-`excluded_keywords` — subject matter kept out of the daily synthesis entirely.
-Case-insensitive substrings, matched against each AI-chat lesson and its project
-name (`agent/activity_log.py:is_excluded_text`); a match drops the lesson before
-it is embedded or judged, so it can never become a nudge or a ClickUp comment.
+`excluded_keywords` — subject matter kept out of the blog spotter and the newsletter.
+Case-insensitive substrings, matched against each AI-chat session and its project
+name (`agent/activity_log.py:is_excluded_text`); a match drops the session before
+it is judged.
 
 Substring matching is blunt on purpose (the goal is keeping a subject out, not
 classifying it), so pick distinctive terms. A short or common term will over-match.
 
 `excluded_domains` — **no longer read by Wren** (since 2026-12-02). It kept
-domains out of the browsing signals daily synthesis used to read; synthesis now
+domains out of the browsing signals a removed daily job used to read; Wren now
 reads only the AI-chat log. An entry left in the file does nothing; use
 `excluded_keywords` to keep a subject out.
 

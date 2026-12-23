@@ -1,5 +1,5 @@
-"""Tests for agent/nudge_actions.py — the one-tap action on a synthesis nudge:
-a lesson from one project added as a comment on another project's ticket.
+"""Tests for agent/nudge_actions.py — the one-tap actions on a nudge:
+a post idea filed as a Blog ticket, and an old lesson row added as a comment.
 
 The store is redirected by conftest. ClickUp is stubbed per test.
 """
@@ -17,26 +17,25 @@ def _env(monkeypatch):
     monkeypatch.setenv("WREN_PUBLIC_URL", "https://host")
 
 
+def _record(day, tagged):
+    """Ticket rows as the removed daily job stored them. They stay tappable until
+    they age out of the store."""
+    return na._store([{
+        "day": f"{day:%Y-%m-%d}", "text": text, "action": "ticket",
+        "target": pair["title"], "task_id": pair["id"],
+        "target_kind": "open ticket in PodiumBoard",
+        "evidence": [{"kind": "accomplished in Townsight", "text": pair["text"], "urls": []}],
+        "match_score": 0.771, "score": 8,
+    } for text, pair in tagged])
+
+
 def _pair(title="Spam notice", text="Added spam tips to the sign-up page."):
-    return {"lesson": {"project": "Townsight", "area": "Townsight", "kind": "Accomplished",
-                       "text": text},
-            "ticket": {"id": "t1", "title": title, "space": "PodiumBoard", "description": ""},
-            "similarity": 0.7712, "judge_score": 8}
-
-
-def test_record_stores_the_ticket_the_lesson_and_both_scores():
-    [row] = na.record(date(2026, 10, 30), [("a", _pair())])
-    assert row["action"] == "ticket" and row["target"] == "Spam notice"
-    assert row["task_id"] == "t1"
-    assert row["target_kind"] == "open ticket in PodiumBoard"
-    assert row["evidence"] == [{"kind": "accomplished in Townsight",
-                                "text": "Added spam tips to the sign-up page.", "urls": []}]
-    assert row["match_score"] == 0.771 and row["score"] == 8
+    return {"id": "t1", "title": title, "text": text}
 
 
 def test_a_push_carries_at_most_three_buttons():
     # ntfy rejects a fourth action; the rest are tapped on /nudges.
-    rows = na.record(date(2026, 10, 30), [(str(i), _pair()) for i in range(5)])
+    rows = _record(date(2026, 10, 30), [(str(i), _pair()) for i in range(5)])
     actions = na.buttons(rows)
     assert [a["label"] for a in actions] == ["1 → ticket", "2 → ticket", "3 → ticket"]
     assert actions[0]["method"] == "POST"
@@ -45,7 +44,7 @@ def test_a_push_carries_at_most_three_buttons():
 
 def test_no_public_url_means_no_buttons(monkeypatch):
     monkeypatch.delenv("WREN_PUBLIC_URL")
-    assert na.buttons(na.record(date(2026, 10, 30), [("a", _pair())])) is None
+    assert na.buttons(_record(date(2026, 10, 30), [("a", _pair())])) is None
 
 
 def test_token_round_trips_and_rejects_garbage():
@@ -66,7 +65,7 @@ def by_id(monkeypatch):
 
 
 def test_the_tap_comments_the_lesson_and_never_the_models_line(by_id):
-    [row] = na.record(date(2026, 10, 30), [("Wren's own paraphrase.", _pair())])
+    [row] = _record(date(2026, 10, 30), [("Wren's own paraphrase.", _pair())])
     assert na.perform(row["id"])["done"]
     task_id, comment = by_id[0]
     assert task_id == "t1"
@@ -76,7 +75,7 @@ def test_the_tap_comments_the_lesson_and_never_the_models_line(by_id):
 
 
 def test_a_retired_wiki_row_cannot_be_performed(monkeypatch):
-    [row] = na.record(date(2026, 10, 30), [("a", _pair())])
+    [row] = _record(date(2026, 10, 30), [("a", _pair())])
     data = na._load()
     data["nudges"][0]["action"] = "wiki"
     na.atomic_write_json(na._STORE_PATH, data)
@@ -87,7 +86,7 @@ def test_a_row_from_before_task_ids_still_taps_by_title(monkeypatch):
     calls = []
     monkeypatch.setattr(na, "comment_on_clickup_task",
                         lambda title, comment: calls.append(title) or {"ok": True})
-    [row] = na.record(date(2026, 10, 30), [("x", _pair())])
+    [row] = _record(date(2026, 10, 30), [("x", _pair())])
     data = na._load()
     del data["nudges"][0]["task_id"]
     na.atomic_write_json(na._STORE_PATH, data)
@@ -96,7 +95,7 @@ def test_a_row_from_before_task_ids_still_taps_by_title(monkeypatch):
 
 
 def test_a_second_tap_does_nothing(by_id):
-    [row] = na.record(date(2026, 10, 30), [("x", _pair())])
+    [row] = _record(date(2026, 10, 30), [("x", _pair())])
     na.perform(row["id"])
     assert na.perform(row["id"]) == {"already": True, "row": na._load()["nudges"][0]}
     assert len(by_id) == 1
@@ -104,7 +103,7 @@ def test_a_second_tap_does_nothing(by_id):
 
 def test_a_failed_action_stays_open_for_a_retry(monkeypatch):
     monkeypatch.setattr(na, "comment_on_clickup_task_by_id", lambda *a: {"error": "down"})
-    [row] = na.record(date(2026, 10, 30), [("x", _pair())])
+    [row] = _record(date(2026, 10, 30), [("x", _pair())])
     assert na.perform(row["id"])["error"] == "down"
     assert na._load()["nudges"][0]["done"] is None
 
@@ -114,44 +113,36 @@ def test_unknown_or_expired_nudge_is_an_error():
 
 
 def test_dismiss_marks_an_open_nudge_and_perform_still_works_after(by_id):
-    [row] = na.record(date(2026, 10, 30), [("a", _pair())])
+    [row] = _record(date(2026, 10, 30), [("a", _pair())])
     assert na.dismiss(row["id"])["dismissed"]
     assert na._load()["nudges"][0]["dismissed"]
     assert na.perform(row["id"])["done"]  # changing your mind is allowed
 
 
 def test_a_done_nudge_cannot_be_dismissed(by_id):
-    [row] = na.record(date(2026, 10, 30), [("a", _pair())])
+    [row] = _record(date(2026, 10, 30), [("a", _pair())])
     na.perform(row["id"])
     assert "error" in na.dismiss(row["id"])
     assert na._load()["nudges"][0]["dismissed"] is None
     assert "error" in na.dismiss("nope")
 
 
-def test_recent_targets_covers_only_the_window():
-    na.record(date(2026, 10, 30), [("old", _pair("Old ticket")), ("new", _pair("New ticket"))])
-    data = na._load()
-    data["nudges"][0]["created"] = (datetime.now() - timedelta(days=8)).isoformat()
-    na.atomic_write_json(na._STORE_PATH, data)
-    assert na.recent_targets(7) == {"New ticket"}
-
-
 def test_all_rows_is_newest_first():
-    na.record(date(2026, 10, 29), [("old", _pair())])
+    _record(date(2026, 10, 29), [("old", _pair())])
     data = na._load()
     data["nudges"][0]["created"] = (datetime.now() - timedelta(days=1)).isoformat()
     na.atomic_write_json(na._STORE_PATH, data)
-    na.record(date(2026, 10, 30), [("new", _pair())])
+    _record(date(2026, 10, 30), [("new", _pair())])
     assert [n["text"] for n in na.all_rows()] == ["new", "old"]
 
 
 def test_old_rows_are_pruned_on_write():
-    na.record(date(2026, 10, 20), [("x", _pair())])
+    _record(date(2026, 10, 20), [("x", _pair())])
     data = na._load()
     data["nudges"][0]["created"] = (
         datetime.now() - timedelta(days=na.RETENTION_DAYS + 1)).isoformat()
     na.atomic_write_json(na._STORE_PATH, data)
-    na.record(date(2026, 10, 30), [("y", _pair())])
+    _record(date(2026, 10, 30), [("y", _pair())])
     assert [n["text"] for n in na._load()["nudges"]] == ["y"]
 
 
@@ -195,9 +186,3 @@ def test_the_blog_tap_files_a_blog_ticket_with_the_sessions_own_lines(monkeypatc
     assert "Why it may be a good post: A $599 surprise." in description
     assert "- SOC 2 costs $599/month.\n- Free tools skip review." in description
     assert na._load()["nudges"][0]["result"]["url"] == "u"
-
-
-def test_a_blog_row_is_not_a_recent_ticket_target():
-    """recent_targets feeds daily_synthesis's ticket repeat filter only."""
-    na.record_blog([_idea()])
-    assert na.recent_targets(7) == set()

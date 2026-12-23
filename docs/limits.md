@@ -231,7 +231,7 @@ This is where most of the constants are. Nearly all follow the same shape.
 > **The rule this layer teaches:** *a count cap never bounds size — pair every
 > count cap with a char budget, and measure it against real data.* Five separate
 > tools needed a char budget added after their row cap alone proved insufficient.
-> `nudges.py` is the clearest case: 25 rows was assumed short, real nudges ran to
+> The nudge archive tool (removed 2026-12-23) was the clearest case: 25 rows was assumed short, real nudges ran to
 > 9480 chars, and every row is paid for **twice** — once raw, once rendered into
 > `summary`.
 
@@ -242,7 +242,6 @@ This is where most of the constants are. Nearly all follow the same shape.
 | `wiki` lens index | `MAX_INDEX_LENSES` 8 | `MAX_INDEX_CHARS` 600 | Char budget usually bites first: descriptions run 150-200 chars, so ~3 exhaust it. |
 | `calendar` | `MAX_CHAT_EVENTS` 50 | `MAX_CHAT_EVENT_CHARS` 6000 | |
 | `google_tasks` | `_MAX_FETCH` 1000 | `_MAX_CHAT_TASK_CHARS` 5500 | Fetch cap stops a runaway account spinning. |
-| `nudges.list_nudges` | `MAX_CHAT_ROWS` 25 | `MAX_CHAT_CHARS` 5000 | `MAX_DAYS` 90, `DEFAULT_DAYS` 14. |
 | `opportunities` | `_LIST_LIMIT` 20 | `_LIST_CHARS` 5500 | |
 | `push_log` | `DEFAULT_LIMIT` 20, `MAX_LIMIT` 100 | `MAX_PAYLOAD_CHARS` 12000 | `MAX_DAYS` 30. |
 | `skills` index | `MAX_INDEX_SKILLS` 12 | `MAX_INDEX_CHARS` 800 | |
@@ -294,7 +293,6 @@ tool-result problem. Their limits bound the **input** they compact into a prompt
 
 | Task | Constants |
 |---|---|
-| `daily_synthesis` | `MAX_CANDIDATES` 10 (one ~0.7s judge call each — a bound on slot time, not on nudges), `MIN_NUDGE_SCORE` 7, `MAX_TICKET_CHARS` 600, `RECENT_NUDGE_DAYS` 7 |
 | `blog_spotter` | `WINDOW_DAYS` 7, `MIN_SCORE` 6, `MAX_IDEAS` 5 (a cap on what is pushed; every session in the window is judged, one ~1s call each), `DEDUPE_SIMILARITY` 0.85, `REPS` 3, `MAX_SESSION_CHARS` 2000 |
 | `newsletter` | `MIN_SCORE` 4, `MAX_DRAFTS` 12 (every item is scored, ~0.3s each; about 300 a week took under 2 minutes), `SAME_STORY` 0.84, `MAX_SCORE_CHARS` 700, `MAX_DRAFT_CHARS` 900, `REPEAT_WEEKS` 8 |
 | `opportunity_digest` | `MAX_SCORE_ITEMS` 40 (batch size — one model call per batch), `_SNIPPET_CHARS` 300, `_EDGAR_MAX_PAGES` 3, `_HN_MAX_PAGES` 3, `_EDGAR_DEFAULT_LOOKBACK_DAYS` 7 |
@@ -307,7 +305,7 @@ tool-result problem. Their limits bound the **input** they compact into a prompt
 ### Layer E — a limit that isn't a number
 
 **Lazy tool loading** (`docs/tool-loading.md`) is a context limit expressed as
-structure rather than a constant. Wren has 62 tools, about 44,800 chars of
+structure rather than a constant. Wren has 61 tools, about 44,100 chars of
 schema in total; chat sends ~12,000 of that as a 19-tool always-loaded core (18
 in `CORE_TOOL_NAMES` plus `load_tools` — `toolset.tools_for(frozenset())` is
 what computes it, and `test_the_documented_tool_count_matches_the_registry`
@@ -372,7 +370,6 @@ goal is uneven; here is the honest state.
 | `MAX_TOOL_ITERATIONS` | Logs a WARNING, then makes one last model call with no tools so the model must answer in words, and returns that answer with `"out_of_steps": True`. Raising threw away every tool result the turn had gathered. |
 | `MAX_GATED_PAUSES_PER_TURN` | The call is **not executed**, and the model gets a tool result saying so and telling it to answer in words. Logged at WARNING naming the tool and whether it was capped or a repeat. The user sees a normal reply rather than a fourth confirmation card. |
 | EDGAR page cap | Logs that the per-state safety bound was hit, so a truncated poll isn't mistaken for a quiet week. |
-| `daily_synthesis` empty response | Retries once and warns **even on success**, so the failure rate stays measurable. |
 
 ### The dangerous case
 
@@ -399,8 +396,7 @@ WARNING into something you actually see.
 There is no formula. Four methods, in rough order of how much trust the number
 deserves:
 
-1. **Measured against real data.** The strongest. `nudges` 5000 chars (25 rows
-   measured at 9480), `evaluate_against` `_FETCH_CHARS` 20000 (compaction loses
+1. **Measured against real data.** The strongest. `evaluate_against` `_FETCH_CHARS` 20000 (compaction loses
    20-30%), `fetch_webpage` 9500 (every truncated fetch landed ~520 over),
    `read_wiki_page` 16000 (7 of 390 pages exceed 8000), the session block gap of
    20 minutes (10 fragments vs 30 over-merges), `think=False` (0 of 3 vs 3 of 3).

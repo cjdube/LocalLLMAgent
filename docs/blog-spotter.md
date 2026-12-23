@@ -35,6 +35,19 @@ Craig's, not this task's.
 Dismissing it on `/nudges` is the **no**. Both stamps (`done`, `dismissed`)
 stay in `config/nudge_actions.json` as labels for tuning this later.
 
+## The /nudges page
+
+Lists every stored row as **Open**, **Done** or **Dismissed**, for 90 days, with
+the same actions as the phone button. Backed by `GET /api/nudges`,
+`POST /api/nudges/<id>/act` and `POST /api/nudges/<id>/dismiss` in
+`chat/routes_nudges.py` (session auth). The phone button's signed token lives 7
+days; after that the page is the way in.
+
+It also shows old rows from daily synthesis, a 5:45 AM job that matched a lesson
+from one project to an open ticket in another. It was removed on 2026-12-23: of
+the 30 nudges after its 2026-12-02 redesign, 23 were dismissed, and no follow-up
+work was found on the tickets behind the 7 taps. History: ClickUp `86bd4ruez`.
+
 ## Why a shortlist, not a ranking
 
 Dry runs on 2026-12-02 (`docs/reviews/2026-12-02-blog-spotter.md`, gitignored):

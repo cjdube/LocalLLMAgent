@@ -455,10 +455,8 @@ def build_and_send_brief(logger: Optional[logging.Logger] = None) -> dict:
         scores_errors = scores_result.get("errors")
 
         brief_backend = resolve_backend("morning_brief")
-        # daily_synthesis runs 15 minutes earlier, but on a no-overlap day (its
-        # documented common case) it returns without calling the model at all —
-        # so the 6am brief finds a cold model on exactly those mornings, and the
-        # load stacks on top of prefill inside the streamed call's read timeout.
+        # Nothing before the 6am brief reliably loads the model, so it is often
+        # cold, and the load stacks on top of prefill inside the streamed call's read timeout.
         warm_model(logger=logger, backend=brief_backend)
         # The calendar window runs past today, so the split happens in Python —
         # the model is told which events are today's rather than deriving it.

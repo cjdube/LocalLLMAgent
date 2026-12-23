@@ -35,7 +35,7 @@ Two settings, resolved as
   cloud, where quality matters most and latency is invisible.
 
 `<TASK_KEY>` is the uppercased task/module name. Wired task keys:
-`DAILY_SYNTHESIS`, `BLOG_SPOTTER`, `OPPORTUNITY_DIGEST`, `MORNING_BRIEF`, `STARRED_BLURBS`,
+`BLOG_SPOTTER`, `OPPORTUNITY_DIGEST`, `MORNING_BRIEF`, `STARRED_BLURBS`,
 `PROJECT_SCAN`, `RESEARCH`, `EVALUATE_APP`, `EVALUATE_AGAINST`. (The journaling
 keys left with ScribeJay — see its own `docs/llm-backend.md`.)
 
@@ -47,9 +47,9 @@ key its caller passes, so a `WREN_<ANYTHING>_BACKEND` that doesn't match a call
 site above is silently inert rather than an error.
 
 ```
-# chat + bg_worker stay local; only the daily synthesis goes to the cloud
+# chat + bg_worker stay local; only the opportunity digest goes to the cloud
 WREN_LLM_BACKEND=ollama
-WREN_DAILY_SYNTHESIS_BACKEND=gemini
+WREN_OPPORTUNITY_DIGEST_BACKEND=gemini
 ```
 
 ## ScribeJay has its own chain, in its own repo
@@ -81,7 +81,7 @@ process start, so an edit there takes effect when each consumer next starts:
   run, so tasks need no restart — the next run picks up the change.)
 - **Scheduled tasks** — nothing to do; the change applies on the task's next run.
   To exercise it immediately, run the task by hand, e.g.
-  `python -m tasks.daily_synthesis`.
+  `python -m tasks.blog_spotter`.
 - **Verify** — the dashboard's identity line shows the active chat backend
   (e.g. `gemini-2.5-flash (gemini)`); task logs under `logs/` show a
   `gemini_chat model=…` line when a task ran on the cloud backend.

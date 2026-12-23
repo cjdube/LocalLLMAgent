@@ -6,13 +6,12 @@ Asked "what were the last 3 notifications you sent me?", Wren could only say she
 had no history, which was true: reminders are the clearest case, since
 reminders.complete() deletes a reminder the moment its push lands ("the push
 itself is the record"). Everything else — task-failure alerts, the morning
-synthesis nudges, the log-inspector rollup, background-job approval prompts —
+post-idea nudges, the log-inspector rollup, background-job approval prompts —
 was equally gone once it scrolled off the phone.
 
 So notify() calls record() here on a successful send, and list_notifications()
 reads it back for chat. Both halves live in one module so the writer and the
-reader can't drift onto different shapes (same reason nudges.py owns
-SYNTHESIS_DIR for daily_synthesis).
+reader can't drift onto different shapes.
 
 Only DELIVERED pushes are recorded. tasks/reminder_sweep.py re-pushes a failed
 reminder every 60 seconds until it lands, so logging attempts would have written
@@ -226,15 +225,15 @@ TOOL_SCHEMA = {
     "function": {
         "name": "list_notifications",
         # Registry-style "what exists?" tool, so the wording carries the same
-        # weight it does in nudges.py and games.py: asked what she sent, the
+        # weight it does in games.py: asked what she sent, the
         # model has a plausible answer available from the conversation and from
         # pretraining, and a fabricated notification — one line of plain text —
         # is shaped exactly like a real one. Hence the flat statement that the
         # list is not something it knows.
         "description": (
             f"List the notifications Wren has actually pushed to {_NAME}'s phone — "
-            "fired reminders, scheduled-task failure alerts, morning synthesis "
-            f"nudges and approval requests. Call this whenever {_NAME} asks what you "
+            "fired reminders, scheduled-task failure alerts, weekly post "
+            f"ideas and approval requests. Call this whenever {_NAME} asks what you "
             "sent, pushed, notified, alerted, pinged or texted him about, what "
             "notifications or ntfy messages he got, or refers back to one. This is "
             "the ONLY way to see a notification that already fired: list_reminders "

@@ -4,9 +4,8 @@ Wren scans the user's local checkouts each morning and distils each one into a
 summary and topics, so chat (`list_projects`, `read_project`) can answer from
 **what he is actually building** — not just what he has written notes about.
 
-> **Since 2026-12-02 [daily synthesis](daily-synthesis.md) no longer reads this
-> registry.** It was built as synthesis's project anchor; the rewrite matches
-> AI-chat lessons to ClickUp tickets instead. Passages below about anchors,
+> **Daily synthesis, the first reader of this registry, is gone** (it stopped
+> reading it on 2026-12-02 and was removed on 2026-12-23). Passages below about anchors,
 > `gather_project_anchors` and `_project_tokens` describe that removed use.
 
 ## Why it exists
@@ -109,7 +108,7 @@ touches the anchor) is written up in
 
 A project has far more text behind it than a wiki page — a README, an instruction file,
 a docs tree. Feeding that in raw would rebuild a bug this repo has already hit
-once: see the comment on `daily_synthesis._ai_chat_signals`, which reads the
+once, in the removed daily synthesis job, which read the
 *distilled* AI-chat log rather than raw transcripts because "a token set that
 large overlaps everything, so it would match every anchor and rank above every
 real pair."

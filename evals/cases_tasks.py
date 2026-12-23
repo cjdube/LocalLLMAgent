@@ -20,14 +20,8 @@ Each case declares:
 """
 
 import json
-from datetime import date
 
 from agent.tools.research import RESEARCH_SYSTEM_PROMPT
-from tasks.daily_synthesis import (
-    JUDGE_SYSTEM_PROMPT,
-    parse_verdict,
-    render_candidate,
-)
 from tasks.opportunity_digest import (
     SCORING_SYSTEM_PROMPT,
     _compact_for_scoring,
@@ -81,15 +75,6 @@ ripgrep is similar to other popular search tools like The Silver Searcher, ack
 and grep. It is built on top of Rust's regex engine, which uses finite automata
 to guarantee linear time searching.
 """
-
-# One real pair from the 2026-12-02 dry run (scored 10/10/10 there).
-_PAIR = {
-    "lesson": {"project": "Townsight", "kind": "Accomplished",
-               "text": "Updated the newsletter sign-up success page to include email "
-                       "confirmation steps, a typo check, and spam instructions."},
-    "ticket": {"title": "Add check spam/trash notice to email login", "space": "PodiumBoard",
-               "description": "Sign-in links sometimes land in spam. Tell people where to look."},
-}
 
 _RESEARCH_INPUT = (
     "company: Northwind Analytics\n"
@@ -180,18 +165,6 @@ CASES = [
         "parse": _parse_research,
         "golden": _GOLDEN_BRIEF,
         "expect_count": 7,
-        "think": False,
-    },
-    {
-        "id": "daily_synthesis",
-        # One lesson -> ticket pair per call, thinking OFF, as production does:
-        # a two-line SCORE/NUDGE template.
-        "task": "daily_synthesis",
-        "system": JUDGE_SYSTEM_PROMPT,
-        "user": render_candidate(_PAIR, date(2026, 11, 17)),
-        "parse": lambda text: [v for v in [parse_verdict(text)] if v],
-        "golden": "SCORE: 9\nNUDGE: Townsight's sign-up page already has spam instructions — reuse them for PodiumBoard's login notice.",
-        "expect_count": 1,
         "think": False,
     },
 ]

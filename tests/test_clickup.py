@@ -899,7 +899,7 @@ def test_comment_on_clickup_task_posts_the_text_and_does_not_notify_everyone(stu
 
 
 def test_comment_by_id_posts_to_that_task_without_resolving_a_title(stub):
-    """The nudge tap's path: the id came from open_tickets, so no title lookup
+    """The nudge tap's path: the id came from the ticket list, so no title lookup
     can land the comment on a renamed or same-named ticket."""
     out = clickup.comment_on_clickup_task_by_id("t1", "  A lesson.  ")
     (method, path, payload), = stub.writes
@@ -1129,53 +1129,6 @@ def test_the_tag_functions_are_not_offered_to_the_model():
     assert "remove_clickup_tag" not in names
 
 
-# ---- open_tickets: the one call tasks/daily_synthesis.py makes ----
-
-
-def test_open_tickets_names_the_space_of_each_item(stub):
-    _set_tasks(stub, [_task("Blog writer", description="Draft posts from the vault.", task_id="a"),
-                      _task("Two sites moved", status="to do", space="90147349460", task_id="b")])
-    assert clickup.open_tickets()["items"] == [
-        {"id": "a", "title": "Blog writer", "space": "Wren",
-         "description": "Draft posts from the vault."},
-        {"id": "b", "title": "Two sites moved", "space": "Blog", "description": ""},
-    ]
-
-
-def test_open_tickets_drops_closed_and_done_statuses(stub, monkeypatch):
-    """ClickUp's default leaves out only the Closed group. PodiumBoard's
-    "complete" is type done, and 49 finished items came back without this."""
-    monkeypatch.setattr(clickup, "_spaces", lambda token, team: [
-        {"id": "s1", "name": "PodiumBoard", "statuses": [
-            {"status": "to do", "type": "open"}, {"status": "complete", "type": "done"},
-            {"status": "cancelled", "type": "closed"}]}])
-    _set_tasks(stub, [_task("Open one", status="to do", space="s1"),
-                      _task("Finished", status="complete", space="s1"),
-                      _task("Dropped", status="cancelled", space="s1")])
-    assert [i["title"] for i in clickup.open_tickets()["items"]] == ["Open one"]
-
-
-def test_open_tickets_reads_every_item_in_one_request(stub):
-    """ClickUp returns the description on the list endpoint. Reading each item
-    individually would be one call per item against a 100/minute budget."""
-    _set_tasks(stub, [_task(f"Idea {n}", task_id=f"id{n}") for n in range(20)])
-    assert len(clickup.open_tickets()["items"]) == 20
-    assert len([p for path, p in stub.calls if path.endswith("/task")]) == 1
-
-
-def test_a_long_ticket_description_is_trimmed(stub):
-    _set_tasks(stub, [_task("Blog writer", description="x" * 5000)])
-    assert len(clickup.open_tickets()["items"][0]["description"]) == \
-        clickup._MAX_DESCRIPTION_CHARS
-
-
-def test_open_tickets_reports_a_failure_instead_of_looking_empty(stub, monkeypatch):
-    """A quiet day and a dead API must not look the same to the caller."""
-    monkeypatch.setattr(clickup, "_get", lambda *a, **k: (_ for _ in ()).throw(
-        requests.HTTPError("500 Server Error")))
-    assert "error" in clickup.open_tickets()
-
-
 # ---- space_tickets: the Blog list tasks/blog_spotter.py checks ideas against ----
 
 
@@ -1233,18 +1186,13 @@ def test_finished_tickets_never_widen_to_every_space(stub, spaces):
     assert not [path for path, _ in stub.calls if path.endswith("/task")]
 
 
-def test_open_tickets_is_not_offered_to_the_model():
-    names = {s["function"]["name"] for s in clickup.CLICKUP_TOOL_SCHEMAS}
-    assert "open_tickets" not in names
-
-
 def test_the_suite_cannot_reach_the_live_clickup_api(monkeypatch):
     """The conftest backstop, asserted rather than assumed. It fires below
     _get/_write, so a new caller whose test file forgets to stub its source
     fails loudly instead of hitting api.clickup.com with the real token."""
     monkeypatch.setattr(clickup, "resolve_key", lambda name, arg=None: "pk_test")
     with pytest.raises(BaseException, match="live ClickUp API"):
-        clickup.open_tickets()
+        clickup.space_tickets("Blog")
 
 
 # --------------------------------------------------------------------------- #

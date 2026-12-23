@@ -235,18 +235,6 @@ CASES = [
         "final_must_contain": ["localllmagent"],
     },
     {
-        "id": "nudges_recent",
-        "prompt": "Have you noticed anything worth telling me about this week?",
-        "expect_tool": "list_nudges",
-        "tool_results": {
-            "list_nudges": {"nudges": [
-                {"date": _day(-2).isoformat(), "text": "You read about MLX quantization "
-                 "and your Ollama note covers the same ground."},
-            ]},
-        },
-        "final_must_contain": ["mlx"],
-    },
-    {
         "id": "notifications_sent",
         "prompt": "Did you push anything to my phone yesterday?",
         "expect_tool": "list_notifications",

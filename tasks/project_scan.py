@@ -1,7 +1,7 @@
 """Refresh the local project registry and distil each project into an anchor.
 
-Non-interactive — run by launchd each morning, between the daily learnings tasks
-and daily_synthesis, so the day's anchors are current when synthesis reads them.
+Non-interactive — run by launchd each morning, so chat (list_projects, read_project)
+answers from current facts.
 
 Two halves. The scan (agent/tools/projects.py) is deterministic and free: git
 freshness and the project's own docs, straight off the disk. The distillation is
@@ -11,14 +11,9 @@ the size of any prompt. Same shape as tasks/starred_blurbs.py, and cached the
 same way: a blurb is regenerated only when the project's docs actually change
 (content_hash), so the daily run is usually a git refresh and zero model calls.
 
-Why a distillation rather than the raw docs: daily_synthesis matches by token
-overlap, normalized by the *smaller* token set. An anchor carrying a whole
-README plus project instructions would be thousands of tokens, share something
-with every signal, and outrank every real pair — the exact bug documented on
-daily_synthesis._ai_chat_signals, which reads the distilled chat log instead of
-raw transcripts for this reason. So the model returns a one-line summary and a
-short topic list, and the anchor built from them stays the same size class as a
-wiki page's.
+Why a distillation rather than the raw docs: a whole README plus project
+instructions would be thousands of tokens per project in a chat answer. So the
+model returns a one-line summary and a short topic list.
 
 A project with no README, no agent instructions and no docs/ still gets a row
 (its git facts are real), but no blurb — there is nothing to distil, and an
@@ -54,7 +49,7 @@ from tasks._common import notify_failure, setup_logger
 MAX_TOPICS = 15
 
 # One line, so this rarely binds — it's here so a runaway summary can't blow
-# past daily_synthesis's own MAX_ANCHOR_SUMMARY_CHARS and waste prompt budget.
+# up a chat answer and waste prompt budget.
 MAX_SUMMARY_CHARS = 300
 
 DISTILL_SYSTEM_PROMPT = """You summarize a software project from its own \

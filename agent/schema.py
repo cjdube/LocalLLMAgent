@@ -578,20 +578,11 @@ SETTINGS: tuple[Setting, ...] = (
         type="path", default="~/Vaults/llm-wiki-learnings/raw", applies="live",
     ),
     Setting(
-        key="SYNTHESIS_DIR", group="Wiki and learnings", label="Nudges dir",
-        help="Where the dated nudge archive is written. Must NOT be the daily "
-             "reviews dir: that one is an ingest queue, and a nudge asking is "
-             "this worth adding becomes a fabricated wiki claim once ingested. "
-             "The directory must already exist.",
-        type="path", default="~/Vaults/llm-wiki-learnings/nudges", applies="live",
-    ),
-    Setting(
         key="WREN_SYNTHESIS_PROJECT_SPACES", group="Wiki and learnings",
-        label="Nudges: project to ClickUp Space",
+        label="Project to ClickUp Space",
         help="Which ClickUp Space each project in the AI-chat log belongs to, as "
-             "Project=Space pairs separated by commas. A nudge only links a lesson "
-             "to a ticket in a DIFFERENT Space; a project not listed here counts "
-             "as its own area.",
+             "Project=Space pairs separated by commas. The newsletter reads a "
+             "project's chats only when its Space is allowed.",
         default="LocalLLMAgent=Wren, ScribeJay=Wren, ObsidianWikiAgent=Wren, "
                 "claude-skills=Wren, PodiumBoard=PodiumBoard, "
                 "PodiumBoardSite=PodiumBoard, Townsight=Townsight, "

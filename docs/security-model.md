@@ -49,7 +49,7 @@ access logs than it needs to. The access log that does see it is filtered
 (`_RedactTokens` in `chat/server.py`), so `token=` is written as `REDACTED`.
 
 `POST /api/nudges/act` (`chat/routes_nudges.py`) is exempt for the same reason:
-it backs the numbered buttons on a daily-synthesis nudge. Its token names one
+it backs the numbered buttons on a nudge. Its token names one
 stored nudge and lives 7 days; single-use comes from the row's `done` stamp,
 checked and set under the store lock. The action is fixed in Python when the
 nudge is made — comment the facts on one ClickUp ticket, or create one ticket
@@ -98,7 +98,7 @@ not the model's content — and a third case fails if an exemption names an
 argument that no longer exists.
 
 **The prose scheduled tasks keep the model out of the write path entirely.**
-`morning_brief`, `daily_synthesis`, `opportunity_digest`, `project_scan` and
+`morning_brief`, `blog_spotter`, `opportunity_digest`, `project_scan` and
 `starred_blurbs` use the tool-free `complete_text` path — the model only writes
 narrative prose and scores, it never calls a tool, so injected instructions have
 nothing to actuate.
@@ -204,7 +204,8 @@ Cloud spend has a hard daily stop: once the usage ledger's estimate for today
 reaches `WREN_CLOUD_DAILY_USD_CAP` (default $5), `_llm_chat` refuses every cloud
 call until midnight. A runaway loop costs at most that much.
 
-Two nudge buttons write to ClickUp, only on a tap. A **ticket** tap posts the
+Two nudge buttons write to ClickUp, only on a tap. A **ticket** tap (old rows
+only; the job that made them was removed on 2026-12-23) posts the
 nudge's facts (the lesson word for word, its project and day) to the matched
 ticket as a comment. A **blog** tap creates a ticket in the Blog Space with the
 session's Learned lines and the spotter's one-line reason. Neither sends

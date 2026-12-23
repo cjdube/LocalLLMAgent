@@ -392,23 +392,14 @@ therefore **unremovable**, which meant the watcher warned every five minutes and
 queued nothing, forever. Two guards now: `remove_clickup_tag` refuses a slashed
 name with a message that says why, and a test asserts no watched tag has one.
 
-## Open tickets for daily synthesis
+## Ticket lists for scheduled tasks
 
-`open_tickets()` is the third library function here, alongside `clickup_digest`
-and `tagged_clickup_tasks`, and like them it has no `TOOL_SCHEMA` — in chat the same
-question is answered better by `list_clickup_tasks`, which can be asked follow-ups.
+`space_tickets` and `finished_tickets` are library functions, like `clickup_digest`
+and `tagged_clickup_tasks`: no `TOOL_SCHEMA`, because in chat `list_clickup_tasks`
+answers better and can be asked follow-ups. **ClickUp returns a task's description
+on the list endpoint**, so neither reads items one by one.
 
-Its one caller is `tasks/daily_synthesis.py`, which matches a lesson from one
-project's work to an open ticket in another project's Space. It returns title,
-Space name and description for every open item, in one request: **ClickUp returns
-a task's description on the list endpoint**, so reading each item individually
-would be one call per item against a 100/minute budget to learn nothing extra.
-
-**Open means not in a status of type `closed` or `done`.** ClickUp's default leaves
-out only the Closed group, and PodiumBoard's "complete" is type `done`: without the
-second check, 49 finished items came back as open (2026-12-02).
-
-`space_tickets(space)` is its sibling for `tasks/blog_spotter.py`: every item in
+`space_tickets(space)` is for `tasks/blog_spotter.py`: every item in
 **one** Space, finished ones included, with status and description. Finished
 items count there because a post already written is as much "not a new idea" as
 one still queued.

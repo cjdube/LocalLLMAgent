@@ -19,7 +19,7 @@ from pathlib import Path
 from agent.tools.learnings_file import read_entry
 from evals import run_eval
 from tasks import newsletter
-from tasks.daily_synthesis import project_spaces
+from tasks._common import project_spaces
 
 
 def load_key(path: Path, weeks: set) -> list:

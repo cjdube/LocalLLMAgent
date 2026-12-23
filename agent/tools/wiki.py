@@ -26,8 +26,7 @@ Vault layout (see ObsidianWikiAgent):
     <vault>/wiki/*.md       -- concept pages (excluding index.md, log.md)
 
 wiki/ is the only part of the vault Wren reads. The sibling <vault>/raw/ is a
-write-only handoff: the daily learnings tasks drop files there via
-learnings_file.write_entry, and ObsidianWikiAgent owns everything downstream —
+write-only handoff: ScribeJay's daily tasks drop files there, and ObsidianWikiAgent owns everything downstream —
 it files them into subdirectories and summarizes them into wiki/ pages. Don't
 add tools that read raw/. Two of them existed and were removed: the reorganized
 layout made them silently return nothing, and they offered no capability wiki/

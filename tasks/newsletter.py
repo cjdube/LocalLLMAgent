@@ -35,9 +35,8 @@ from agent.newsletter import has_never, hold_reasons, scrub
 from agent.tools.clickup import finished_tickets
 from agent.tools.learnings_file import read_entry
 from agent.tools.notify import notify
-from tasks._common import notify_failure, setup_logger
+from tasks._common import embed, notify_failure, project_spaces, setup_logger
 from tasks.blog_spotter import _cosine, parse_sessions
-from tasks.daily_synthesis import embed, project_spaces
 
 LOCAL = "ollama"
 

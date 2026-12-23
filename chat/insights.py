@@ -745,9 +745,6 @@ TOOL_SERVICES = {
     "games": ("Games", ["list_games"]),
     # Local checkouts under PROJECTS_DIR, not a hosted service — same as games.
     "projects": ("Projects", ["list_projects", "read_project"]),
-    # A vault directory (SYNTHESIS_DIR), not a hosted service. Written by
-    # daily_synthesis, read back by list_nudges.
-    "nudges": ("Synthesis Nudges", ["list_nudges"]),
     # Reads and confirmation-gated writes. See docs/clickup.md.
     "clickup": ("ClickUp", ["list_clickup_spaces", "list_clickup_tasks",
                            "read_clickup_task", "add_clickup_task",
@@ -789,13 +786,9 @@ ROUTINE_USES = {
     # persist_or_email's fallback. No model, so no other service.
     "scribejay-daily_correspondence": ["gmail", "ntfy"],
     "scribejay-daily_youtube_learnings": ["youtube", "gmail", "ntfy"],
-    # Yesterday's AI-chat lessons (a vault file) matched against open ClickUp
-    # tickets in other projects; "nudges" = the archive it writes; gmail =
-    # notify's email fallback when the push fails.
-    "daily_synthesis": ["wiki", "clickup", "nudges", "gmail", "ntfy"],
-    # A week of the same AI-chat log, judged for post ideas; clickup = the Blog
-    # tickets it checks against; nudges = the store its rows go to.
-    "blog_spotter": ["wiki", "clickup", "nudges", "gmail", "ntfy"],
+    # A week of the AI-chat log, judged for post ideas; clickup = the Blog
+    # tickets it checks against, and where a tap files an idea.
+    "blog_spotter": ["wiki", "clickup", "gmail", "ntfy"],
     # The same log plus finished tickets, for the /newsletter page.
     "newsletter": ["wiki", "clickup", "gmail", "ntfy"],
     "scribejay-ai_chat_learnings": ["gmail", "ntfy"],  # source is local chat files; gmail = persist_or_email fallback
@@ -817,7 +810,7 @@ ROUTINE_USES = {
     # Federated from ObsidianWikiAgent (WREN_EXTERNAL_TASK_ROOTS). These are the
     # other half of the learnings pipeline: the daily tasks above write into the
     # vault's raw/, and these file it into wiki/ — which is what agent/tools/wiki.py
-    # and daily_synthesis then read.
+    # then reads.
     "wiki-learnings-ingest": ["wiki", "ntfy"],
     "wiki-learnings-lint": ["wiki"],  # report-only; no push, no vault writes without --fix
     "wiki-learnings-snapshot": ["wiki", "github"],

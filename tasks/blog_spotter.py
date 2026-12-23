@@ -42,8 +42,7 @@ from agent.nudge_actions import BLOG_SPACE, all_rows, buttons, record_blog
 from agent.tools.clickup import space_tickets
 from agent.tools.learnings_file import read_entry
 from agent.tools.notify import notify
-from tasks._common import notify_failure, setup_logger
-from tasks.daily_synthesis import embed
+from tasks._common import embed, notify_failure, setup_logger
 
 # One run a week covers the seven days before it.
 WINDOW_DAYS = 7

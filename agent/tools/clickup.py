@@ -837,56 +837,10 @@ def clickup_digest(since_ms: int = None, api_key: str = None) -> dict:
     }
 
 
-def open_tickets(api_key: str = None) -> dict:
-    """Every open item in every Space, with its Space name and description, for
-    tasks/daily_synthesis.py. A **library function, not a chat tool** — same
-    reason as clickup_digest: in chat the question is answered better by
-    list_clickup_tasks, which can be asked follow-ups.
-
-    One request no matter how big the backlog is. ClickUp returns a task's
-    description on the list endpoint, so reading each item individually would
-    cost one call per item against a 100/minute budget and learn nothing extra.
-
-    **Open means not in a `closed` or `done` status type.** ClickUp's default
-    leaves out only the Closed group, and PodiumBoard's "complete" is type
-    `done`: without the second check, 49 finished items came back as open
-    (2026-12-02). A finished item is not something to nudge toward."""
-    token, err = _client(api_key)
-    if err:
-        return err
-
-    try:
-        team_id = _team_id(token)
-        spaces = _spaces(token, team_id)
-        if not spaces:
-            return {"items": []}
-        tasks = _fetch_tasks(token, team_id, [a["id"] for a in spaces],
-                             include_done=False)
-    except _ClickUpError as e:
-        return {"error": str(e)}
-    except Exception as e:
-        return http_error(e)
-
-    names = {s["id"]: s["name"] for s in spaces}
-    items = []
-    for task in _drop_finished(tasks, spaces):
-        space_id = (task.get("space") or {}).get("id")
-        items.append({
-            # Kept so a nudge tap comments on THIS task, not on whatever the
-            # title resolves to later. Never shown to the model.
-            "id": task.get("id"),
-            "title": task.get("name", "(no title)"),
-            "space": names.get(space_id, ""),
-            "description": (task.get("text_content") or task.get("description")
-                            or "").strip()[:_MAX_DESCRIPTION_CHARS],
-        })
-    return {"items": items}
-
-
 def space_tickets(space: str, api_key: str = None) -> dict:
     """Every item in one Space, finished ones included, as {title, status,
-    description}, for tasks/blog_spotter.py. A library function like
-    open_tickets. Finished items count because a post he already wrote is as
+    description}, for tasks/blog_spotter.py. A library function, not a
+    chat tool, like clickup_digest. Finished items count because a post he already wrote is as
     much "not a new idea" as one still in the queue."""
     token, err = _client(api_key)
     if err:

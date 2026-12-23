@@ -17,7 +17,7 @@ One object per line, appended, never rewritten in place:
 | --- | --- |
 | `ts` | Local ISO-8601 to the second. Naive local, same as the run logs. |
 | `agent` | `wren`, `scribejay`, `wiki`. Which codebase made the call. |
-| `task` | The logger name, which `setup_logger` already sets to the task: `morning_brief`, `daily_synthesis`, `wren` for the chat server. |
+| `task` | The logger name, which `setup_logger` already sets to the task: `morning_brief`, `blog_spotter`, `wren` for the chat server. |
 | `caller` | `advance` (a tool-calling turn), `complete_text` (a one-shot), `advance_out_of_steps`. Separates a chat turn from a scheduled job inside one task name. |
 | `backend` | `ollama`, `gemini`, `anthropic`. |
 | `model` | The model string the backend actually used. |

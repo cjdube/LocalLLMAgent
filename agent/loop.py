@@ -700,7 +700,7 @@ def _llm_chat(
         record_usage(
             agent="wren",
             # setup_logger names each logger after its task, so this is
-            # "morning_brief"/"daily_synthesis"/... for free, and "wren" for the
+            # "morning_brief"/"blog_spotter"/... for free, and "wren" for the
             # chat server. A call made without a logger has nothing to say.
             task=(logger.name if logger is not None else "unknown"),
             backend=b,

@@ -91,8 +91,7 @@ whose UTC date is the next day. A midday timestamp exercises nothing:
 _item("EVENING", "2026-07-14T01:20:00Z")  # 9:20pm Jul 13 local
 ```
 
-Suites already doing this: `tests/test_push_log.py`, `tests/test_calendar.py`, `tests/test_morning_brief.py`,
-`tests/test_daily_synthesis.py`, `tests/test_nudges.py`.
+Suites already doing this: `tests/test_push_log.py`, `tests/test_calendar.py`, `tests/test_morning_brief.py`.
 
 ## Checklist for a new source
 
