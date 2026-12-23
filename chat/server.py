@@ -1207,10 +1207,12 @@ def chat_escalate():
     except TurnCancelled:
         _finish_turn(sid, cancel)
         logger.info("chat escalate cancelled by user")
+        _record_if_escalated(escalation, "cancelled")
         return jsonify({"type": "cancelled"})  # working discarded; local answer intact
     except Exception as e:
         if not _finish_turn(sid, cancel):
             logger.info("chat escalate cancelled before its error was returned")
+            _record_if_escalated(escalation, "cancelled")
             return jsonify({"type": "cancelled"})
         logger.exception(f"chat escalate failed: {e}")
         _record_if_escalated(escalation, f"error:{e}")
@@ -1225,6 +1227,7 @@ def chat_escalate():
     if not _finish_turn(sid, cancel, history=working, pending_call=pending_call,
                         pending_backend=backend):
         logger.info("chat escalate cancelled before its result was committed")
+        _record_if_escalated(escalation, "cancelled")
         return jsonify({"type": "cancelled"})
     _record_if_escalated(escalation, "ok")
     if result["type"] == "confirm":

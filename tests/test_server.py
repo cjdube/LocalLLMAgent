@@ -2258,3 +2258,15 @@ def test_a_refused_second_turn_leaves_the_running_one_alone(auth_client):
     running = srv.cancel_events[SID] = threading.Event()
     assert auth_client.post("/chat", json={"message": "hi"}).status_code == 409
     assert srv.cancel_events[SID] is running
+
+
+def test_a_cancelled_escalation_is_still_logged(auth_client, monkeypatch, frontier_configured):
+    # The conversation had already left the device when the user pressed stop.
+    _seed_completed_turn()
+
+    def cancelled(*a, **k):
+        raise srv.TurnCancelled()
+
+    monkeypatch.setattr(srv, "advance", cancelled)
+    assert auth_client.post("/chat/escalate").get_json()["type"] == "cancelled"
+    assert _escalation_rows()[-1]["outcome"] == "cancelled"
