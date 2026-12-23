@@ -625,3 +625,13 @@ def test_a_slug_is_bounded():
 
 def test_a_title_with_nothing_usable_still_makes_a_name():
     assert build_worker.slug("!!! ???") == "build"
+
+
+def test_a_failed_build_still_records_what_it_cost(fake_run, worktree, logger, monkeypatch):
+    rows = []
+    monkeypatch.setattr(build_worker, "record_usage", lambda **k: rows.append(k))
+    fake_run({"claude": _claude_json(is_error=True, result="hit the turn limit",
+                                     total_cost_usd=1.25)})
+
+    assert "error" in build_worker.run_claude(worktree, "p", logger)
+    assert [r["cost_usd"] for r in rows] == [1.25]

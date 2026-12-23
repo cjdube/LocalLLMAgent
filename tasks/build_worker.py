@@ -407,6 +407,8 @@ def run_claude(worktree: Path, prompt: str, logger) -> dict:
         detail = (proc.stderr or proc.stdout or "").strip()[:400]
         return {"error": f"claude returned no usable JSON (exit {proc.returncode})"
                          + (f": {detail}" if detail else "")}
+    # Before the error checks: a run that failed was still charged for.
+    _record_claude_usage(payload)
     if payload.get("is_error"):
         return {"error": f"claude reported an error: {str(payload.get('result'))[:300]}"}
     if proc.returncode != 0:
@@ -415,7 +417,6 @@ def run_claude(worktree: Path, prompt: str, logger) -> dict:
     # In full, because report_text trims it and tells the reader to look here.
     if summary:
         logger.info(f"claude summary:\n{summary}")
-    _record_claude_usage(payload)
     return {
         "summary": summary,
         "cost": payload.get("total_cost_usd"),
