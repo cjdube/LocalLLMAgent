@@ -10,7 +10,9 @@ from agent.tools import google_auth as ga
 
 
 @pytest.fixture(autouse=True)
-def _fresh_service_cache():
+def _fresh_service_cache(tmp_path, monkeypatch):
+    # build_service() looks at the token file's timestamp; keep it off the real one.
+    monkeypatch.setenv("GOOGLE_TOKEN_PATH", str(tmp_path / "google_token.json"))
     ga._SERVICES.clear()
     yield
     ga._SERVICES.clear()
@@ -169,3 +171,61 @@ def test_a_token_another_process_refreshed_is_adopted_not_refreshed_again(
     monkeypatch.setattr(Credentials, "refresh", no_refresh)
 
     assert ga.get_credentials().token == "fresh"
+
+
+# --- a new consent reaches a process that is already running ----------------
+
+def _consent(path, refresh_token, expiry=_FUTURE):
+    """Write the token file the way another process does: a new file swapped in."""
+    data = _token_json(f"access-{refresh_token}", expiry) | {"refresh_token": refresh_token}
+    before = path.stat().st_mtime_ns if path.exists() else 0
+    path.write_text(json.dumps(data))
+    os.utime(path, ns=(before + 10**9, before + 10**9))
+
+
+def test_a_new_consent_replaces_a_token_that_still_looks_valid(token_file):
+    """A revoked access token looks valid until it expires, up to an hour."""
+    _consent(token_file, "revoked")
+    assert ga.get_credentials().refresh_token == "revoked"
+    _consent(token_file, "new")
+    assert ga.get_credentials().refresh_token == "new"
+
+
+def test_a_new_consent_is_used_even_after_its_access_token_expired(token_file, monkeypatch):
+    """Nobody has to refresh the file first: this process does it, with the new
+    refresh token and never with the revoked one."""
+    _consent(token_file, "revoked")
+    ga.get_credentials()
+    _consent(token_file, "new", expiry=_PAST)
+    used = []
+
+    def fake_refresh(self, request):
+        used.append(self.refresh_token)
+        self.token, self.expiry = "refreshed", _FUTURE
+    monkeypatch.setattr(Credentials, "refresh", fake_refresh)
+
+    assert ga.get_credentials().token == "refreshed"
+    assert used == ["new"]
+
+
+def test_a_new_consent_rebuilds_the_cached_client(token_file, monkeypatch):
+    """The cached client carries its own credentials, so replacing only the
+    cached token would leave every tool on the revoked one."""
+    monkeypatch.setattr(ga, "build", lambda api, version, http=None: http.credentials)
+    _consent(token_file, "revoked")
+    first = ga.build_service("gmail", "v1")
+    assert ga.build_service("gmail", "v1") is first
+    _consent(token_file, "new")
+    assert ga.build_service("gmail", "v1").refresh_token == "new"
+
+
+def test_this_process_refreshing_its_own_token_keeps_its_clients(token_file, monkeypatch):
+    monkeypatch.setattr(ga, "build", lambda api, version, http=None: object())
+
+    def fake_refresh(self, request):
+        self.token, self.expiry = "refreshed", _FUTURE
+    monkeypatch.setattr(Credentials, "refresh", fake_refresh)
+
+    _consent(token_file, "mine", expiry=_PAST)
+    first = ga.build_service("gmail", "v1")
+    assert ga.build_service("gmail", "v1") is first

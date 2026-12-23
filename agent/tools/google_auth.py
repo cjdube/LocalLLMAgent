@@ -73,16 +73,42 @@ _LOCK = threading.Lock()
 _SERVICES: dict[tuple[str, str], object] = {}
 
 
-def get_credentials() -> Credentials:
+# When the token file this process last loaded or wrote was modified.
+_TOKEN_MTIME: int | None = None
+
+
+def _token_path() -> Path:
+    return _ROOT / config.getenv("GOOGLE_TOKEN_PATH", "config/google_token.json")
+
+
+def _drop_stale_caches() -> None:
+    """Forget the cached token and clients when another process has replaced the
+    token file. Caller holds _LOCK.
+
+    After a new consent the old grant is revoked, but its access token still
+    looks valid here for up to an hour, and each built client holds the old
+    credentials for good. A replaced file is the only sign of it. An ordinary
+    refresh by another process lands here too, and costs one rebuild."""
     global _CACHED_CREDS
+    try:
+        mtime = _token_path().stat().st_mtime_ns
+    except OSError:
+        return  # no file, as while a consent is under way: keep what works
+    if mtime != _TOKEN_MTIME:
+        _CACHED_CREDS = None
+        _SERVICES.clear()
+
+
+def get_credentials() -> Credentials:
     # Held for the whole body so a concurrent refresh can't race two writers on
     # google_token.json (see _LOCK). The valid-cache fast path is cheap under it.
     with _LOCK:
+        _drop_stale_caches()
         if _CACHED_CREDS and _CACHED_CREDS.valid:
             return _CACHED_CREDS
 
         creds_path = _ROOT / config.getenv("GOOGLE_CREDENTIALS_PATH", "config/google_credentials.json")
-        token_path = _ROOT / config.getenv("GOOGLE_TOKEN_PATH", "config/google_token.json")
+        token_path = _token_path()
 
         # The OAuth client-secret file is placed by hand (downloaded from Google
         # Cloud Console) and defaults to a world-readable 0644 — unlike every
@@ -104,7 +130,7 @@ def get_credentials() -> Credentials:
 
 def _load_or_refresh(creds_path: Path, token_path: Path) -> Credentials:
     """Body of get_credentials(), run under both locks."""
-    global _CACHED_CREDS
+    global _CACHED_CREDS, _TOKEN_MTIME
     creds = _CACHED_CREDS
     # Re-read the file even when a token is cached: another process may have
     # refreshed it while this one waited for the lock, and adopting that token
@@ -143,6 +169,8 @@ def _load_or_refresh(creds_path: Path, token_path: Path) -> Credentials:
         atomic_write_json(token_path, json.loads(creds.to_json()))
 
     _CACHED_CREDS = creds
+    if token_path.exists():
+        _TOKEN_MTIME = token_path.stat().st_mtime_ns
     return creds
 
 
@@ -153,7 +181,9 @@ def build_service(api: str, version: str):
     refresh themselves. get_credentials() is called outside the service lock so
     the two locks never nest."""
     key = (api, version)
-    service = _SERVICES.get(key)
+    with _LOCK:
+        _drop_stale_caches()
+        service = _SERVICES.get(key)
     if service is not None:
         return service
     creds = get_credentials()
