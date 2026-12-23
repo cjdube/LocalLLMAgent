@@ -1,7 +1,8 @@
 # Weekly newsletter
 
 Craig shares the week's high points with a small, hand-picked list. Wren suggests
-items with first-draft text on `/newsletter`; he picks, edits, copies and sends.
+items with first-draft text on `/newsletter`; he picks, edits, makes a Gmail draft and
+sends.
 **Wren never sends it, and never holds the reader list.** Plan and history:
 ClickUp `1k5u5p51g28`.
 
@@ -65,6 +66,11 @@ kept a year. A second run of the job never overwrites them.
 subject is the title, a dash and the week's dates. **Copy newsletter** puts a designed
 version and a plain one on the clipboard, so a paste into Gmail keeps the design.
 Python builds both and escapes every word; the model never writes HTML.
+
+**Make Gmail draft** puts the same two versions in his own Gmail Drafts, addressed to
+him; he adds his Gmail contact label to Bcc and sends. The route composes again, so a
+draft cannot skip the final check. Each press makes a new draft: one he has edited in
+Gmail is never changed. It needs the `gmail.compose` permission.
 
 ## Testing the model
 

@@ -46,6 +46,8 @@ GOOGLE_HTTP_TIMEOUT_S = int(config.getenv("GOOGLE_HTTP_TIMEOUT_S", "30"))
 SCOPES = [
     "https://www.googleapis.com/auth/calendar",
     "https://www.googleapis.com/auth/gmail.send",
+    # Make a draft (agent/tools/email.py:create_draft), for the /newsletter page.
+    "https://www.googleapis.com/auth/gmail.compose",
     # Read the mailbox (agent/tools/gmail_read.py) and call users.watch, which
     # is what registers Gmail's push notifications. A *restricted* scope: an
     # OAuth app still in "Testing" issues refresh tokens that expire after 7

@@ -11,6 +11,7 @@ from email import message_from_bytes
 
 from agent.tools import email as email_mod
 from agent.tools.email import (  # real functions, bound at import time
+    create_draft,
     reply_plan,
     reply_to_thread,
     send_email,
@@ -301,3 +302,46 @@ def test_a_profile_failure_still_replies_rather_than_dropping_it(monkeypatch):
 
     assert result["message_id"] == "msg-1"
     assert "dana@acme.com" in ", ".join(result["to"])
+
+
+def _patch_drafts(monkeypatch, outcome):
+    """Only drafts().create exists, so any attempt to send fails the test."""
+    box = {}
+
+    class _Drafts:
+        def create(self, userId=None, body=None):
+            box["body"] = body
+            return self
+
+        def execute(self):
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+    class _Users:
+        def users(self):
+            return self
+
+        def drafts(self):
+            return _Drafts()
+
+    monkeypatch.setattr(email_mod, "build_service", lambda api, version: _Users())
+    return box
+
+
+def test_create_draft_carries_both_versions_and_sends_nothing(monkeypatch):
+    monkeypatch.setenv("BRIEF_TO_EMAIL", "owner@example.com")
+    box = _patch_drafts(monkeypatch, {"id": "d1"})
+    assert create_draft("Updates - November 16 to 22", "Plain “words”", "<p>Nice</p>") == {"draft_id": "d1"}
+    msg = _decode(box["body"]["message"]["raw"])
+    assert msg["to"] == "owner@example.com" and msg["subject"] == "Updates - November 16 to 22"
+    assert msg["bcc"] is None
+    plain, html = msg.get_payload()
+    assert plain.get_content_type() == "text/plain" and html.get_content_type() == "text/html"
+    assert plain.get_payload(decode=True).decode() == "Plain “words”"
+
+
+def test_create_draft_maps_api_exception_to_error(monkeypatch):
+    monkeypatch.setenv("BRIEF_TO_EMAIL", "owner@example.com")
+    _patch_drafts(monkeypatch, RuntimeError("insufficient scope"))
+    assert create_draft("S", "t", "<p>h</p>") == {"error": "insufficient scope"}

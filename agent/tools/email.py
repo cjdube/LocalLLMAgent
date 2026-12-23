@@ -1,6 +1,6 @@
 """Send email via Gmail API: the morning brief, and replies on a thread.
 
-Two shapes, and the difference between them is the whole security posture:
+Two shapes send, and the difference between them is the whole security posture:
 
 - **send_email** composes a NEW message, and its recipient is pinned to
   BRIEF_TO_EMAIL. The model-facing wrapper drops any `to` the model emits, so a
@@ -14,6 +14,9 @@ Two shapes, and the difference between them is the whole security posture:
 That is why `send_email` never grows a `to` parameter. Replying is the real need
 a `to` would have served, and this answers it without unpinning anything.
 
+**create_draft** sends nothing: it leaves a draft in his own mailbox for him to
+finish. It is a library function for the /newsletter page, not a chat tool.
+
 Usage:
     python -m agent.tools.email --subject "Morning Brief" --body "Hello"
     python -m agent.tools.email --reply <thread-id> --body "Sounds good."
@@ -23,6 +26,7 @@ import argparse
 import base64
 import json
 import sys
+from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr, getaddresses
 
@@ -125,6 +129,28 @@ def send_email(subject: str, body: str, to: str = None, html: bool = False) -> d
         return {"error": str(e)}
 
     return {"message_id": sent.get("id")}
+
+
+def create_draft(subject: str, text: str, html: str) -> dict:
+    """A new Gmail draft with a plain and a designed version, addressed to him. He
+    adds the readers in Gmail. Always a new one: a draft he has already edited there
+    is never touched."""
+    to = config.getenv("BRIEF_TO_EMAIL")
+    if not to:
+        return {"error": "BRIEF_TO_EMAIL not set in config/.env"}
+
+    message = MIMEMultipart("alternative")
+    message["to"] = to
+    message["subject"] = subject
+    message.attach(MIMEText(text, "plain"))
+    message.attach(MIMEText(html, "html"))  # last: mail apps show the last one they can
+    raw = base64.urlsafe_b64encode(message.as_bytes()).decode()
+    try:
+        made = build_service("gmail", "v1").users().drafts().create(
+            userId="me", body={"message": {"raw": raw}}).execute()
+    except Exception as e:
+        return {"error": str(e)}
+    return {"draft_id": made.get("id")}
 
 
 # --------------------------------------------------------------------------- #

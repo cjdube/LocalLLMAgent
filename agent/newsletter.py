@@ -11,7 +11,7 @@ None), group (suggested, held or skipped), allowed (reasons he let through once)
 """
 
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from html import escape
 from pathlib import Path
 
@@ -190,6 +190,16 @@ def compose(week_id: str, allow: bool = False) -> dict:
     parts = _parts(week_id, week, kept)
     return {"subject": f"{parts['title']} - {_dates(week_id, week)}",
             "text": _render_text(parts), "html": _render_html(parts)}
+
+
+def mark_drafted(week_id: str) -> str:
+    """Stamp when a Gmail draft was made, so the page can say one already exists."""
+    stamp = datetime.now().isoformat(timespec="seconds")
+    with locked(_STORE_PATH):
+        data = _load()
+        data["weeks"][week_id]["drafted"] = stamp
+        atomic_write_json(_STORE_PATH, data)
+    return stamp
 
 
 def _dates(week_id: str, week: dict) -> str:

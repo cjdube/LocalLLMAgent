@@ -536,6 +536,8 @@ def _block_email_send(monkeypatch):
     # rather than going through send_email, so the guard above never covered
     # it — and this one mails a real third party, not the user.
     monkeypatch.setattr(_email, "reply_to_thread", _no_real_email)
+    # A draft is not a send, but it still lands in his real mailbox.
+    monkeypatch.setattr(_email, "create_draft", _no_real_email)
 
 
 @pytest.fixture(autouse=True)

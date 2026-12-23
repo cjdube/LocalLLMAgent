@@ -94,7 +94,9 @@
     <button id="back" hidden>Back to the list</button>
     <button id="allow" hidden>I checked this, let it through</button>
     <button id="see" class="primary">See the newsletter</button>
-    <button id="copy" class="primary" hidden>Copy newsletter</button>
+    <button id="copy" hidden>Copy newsletter</button>
+    <a id="drafts" href="https://mail.google.com/mail/#drafts" target="_blank" rel="noopener noreferrer" hidden>Open Gmail drafts</a>
+    <button id="draft" class="primary" hidden></button>
   </div>
 
 <script>
@@ -246,7 +248,9 @@ function render() {
 
 function show(result) {
   $("review").hidden = $("week").hidden = $("see").hidden = result;
-  $("result").hidden = $("back").hidden = $("copy").hidden = !result;
+  $("result").hidden = $("back").hidden = $("copy").hidden = $("draft").hidden = !result;
+  $("drafts").hidden = !result || !week.drafted;
+  $("draft").textContent = week.drafted ? "Make another draft" : "Make Gmail draft";
   $("allow").hidden = true;
   scrollTo(0, 0);
 }
@@ -266,7 +270,7 @@ async function compose(allow) {
   made = r;
   $("subject").textContent = r.subject;
   $("preview").srcdoc = '<body style="margin:0;background:#ECEFEA">' + r.html;  // escaped in Python
-  $("status").textContent = countText();
+  $("status").textContent = week.drafted ? `Draft made ${fmtDay(week.drafted.slice(0, 10))}.` : countText();
   show(true);
 }
 
@@ -289,6 +293,21 @@ $("copy").onclick = () => copy(() => navigator.clipboard.write([new ClipboardIte
   "text/html": new Blob([made.html], { type: "text/html" }),
   "text/plain": new Blob([made.text], { type: "text/plain" }),
 })]));
+$("draft").onclick = async () => {
+  $("draft").disabled = true;
+  $("status").textContent = "Making the draft…";
+  let r;
+  try { r = await post(`/api/newsletter/${week.id}/draft`, {}); }
+  catch (e) { r = { error: "Wren did not answer. Look in Gmail before you try again." }; }
+  $("draft").disabled = false;
+  if (!r.drafted) {
+    $("status").textContent = r.error || "Stopped by a privacy rule. Go back to the list.";
+    return;
+  }
+  week.drafted = r.drafted;
+  show(true);
+  $("status").textContent = "Draft made. Add your readers to Bcc in Gmail, then send.";
+};
 $("copySubject").onclick = () => copy(() => navigator.clipboard.writeText(made.subject));
 $("week").onchange = async () => {
   await flush();
