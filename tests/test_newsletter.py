@@ -148,7 +148,7 @@ def test_only_kept_items_go_in_and_the_first_is_the_lead():
     for body, labels in ((out["text"], ("TOP STORY: LEARNED", "NEW")),
                          (out["html"], ("Top story: Learned", ">New<"))):
         order = ["Weekly newsletter", "November 16 to 22", "My note.", labels[0], "Head b", "Text b.",
-                 labels[1], "Head d", "Text d.", "What did you build?", "added you myself"]
+                 labels[1], "Head d", "Text d.", "What did you build or learn?", "added you myself"]
         found = [body.index(words) for words in order]
         assert found == sorted(found)
         assert not [i for i in "acef" if f"Text {i}." in body]

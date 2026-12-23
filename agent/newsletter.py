@@ -255,7 +255,7 @@ def _parts(week_id: str, week: dict, kept: list) -> dict:
         "title": config.getenv("WREN_NEWSLETTER_TITLE"),
         "intro": f"What {prefs.user_name()} built, shipped and learned. {_dates(week_id, week)}.",
         "note": week["note"].strip(), "groups": groups,
-        "ask": "What did you build? Hit reply and tell me. I'd like to hear what worked and "
+        "ask": "What did you build or learn? Hit reply and tell me. I'd like to hear what worked and "
                "what fell over.",
         "footer": config.getenv("WREN_NEWSLETTER_FOOTER"),
     }
