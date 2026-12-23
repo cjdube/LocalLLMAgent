@@ -1,7 +1,7 @@
 """agent/newsletter.py: the privacy rules, the store and the finished text. All
 names are made up."""
 
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 
@@ -20,7 +20,7 @@ def _settings(monkeypatch):
 def _item(item_id, choice=None, group="suggested", **more):
     return {"id": item_id, "source": "ticket", "project": "Run Thing", "title": item_id,
             "facts": "", "day": WEEK, "score": 7, "headline": f"Head {item_id}",
-            "text": f"Text {item_id}.", "section": "Built", "flags": [], "held": None,
+            "text": f"Text {item_id}.", "section": "New", "flags": [], "held": None,
             "choice": choice, "group": group, "allowed": [], **more}
 
 
@@ -62,9 +62,9 @@ def test_hold_reasons_names_every_rule(text, why):
     assert nl.hold_reasons(text, ["Acme Runners"]) == why
 
 
-def test_scrub_takes_out_contact_details_only():
-    text = nl.scrub("Asked reader@mail.example.com or 603-555-0100. Done.")
-    assert text == "Asked [removed] or [removed]. Done." and nl.hold_reasons(text, []) == []
+def test_scrub_takes_out_contact_details_and_prices_only():
+    text = nl.scrub("Asked reader@mail.example.com or 603-555-0100 for $1,500. Done.")
+    assert text == "Asked [removed] or [removed] for [removed] Done." and nl.hold_reasons(text, []) == []
 
 
 # ---- store ----
@@ -145,8 +145,8 @@ def test_only_kept_items_go_in_and_the_first_is_the_lead():
     nl.update(WEEK, {"note": "My note."})
     out = nl.compose(WEEK)
     assert out["subject"] == "Weekly newsletter - November 16 to 22"
-    for body, labels in ((out["text"], ("TOP STORY: LEARNED", "BUILT")),
-                         (out["html"], ("Top story: Learned", ">Built<"))):
+    for body, labels in ((out["text"], ("TOP STORY: LEARNED", "NEW")),
+                         (out["html"], ("Top story: Learned", ">New<"))):
         order = ["Weekly newsletter", "November 16 to 22", "My note.", labels[0], "Head b", "Text b.",
                  labels[1], "Head d", "Text d.", "What did you build?", "added you myself"]
         found = [body.index(words) for words in order]
@@ -196,3 +196,17 @@ def test_a_never_word_cannot_be_let_through():
     _save(_item("a", "keep", text="I fixed the secretco network."))
     out = nl.compose(WEEK, allow=True)
     assert "text" not in out and out["blocked"][0]["never"] is True
+
+
+@pytest.mark.parametrize("now, week", [
+    ("2026-11-16T04:30:00+00:00", (date(2026, 11, 9), date(2026, 11, 15))),  # still Sunday here
+    ("2026-11-16T05:30:00+00:00", (date(2026, 11, 16), date(2026, 11, 22)))])
+def test_this_week_is_monday_to_sunday_in_local_days(monkeypatch, now, week):
+    monkeypatch.setenv("TIMEZONE", "America/New_York")
+
+    class _Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.fromisoformat(now).astimezone(tz)
+    monkeypatch.setattr(nl, "datetime", _Clock)
+    assert nl.this_week() == week

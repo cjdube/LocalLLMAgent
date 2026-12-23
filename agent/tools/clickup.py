@@ -258,7 +258,7 @@ def _resolve_status(chosen: list, status: str) -> str:
 
 def _fetch_tasks(token: str, team_id: str, space_ids: list, include_done: bool,
                  updated_after_ms: int = None, list_ids: list = None,
-                 tags: list = None) -> list:
+                 tags: list = None, subtasks: bool = False) -> list:
     """Every task in the given Spaces, paged. ClickUp excludes its Closed
     status group by default and that is not a rounding error here — 21 of this
     account's 57 items are shipped — so include_done is the difference between
@@ -270,6 +270,8 @@ def _fetch_tasks(token: str, team_id: str, space_ids: list, include_done: bool,
             params["include_closed"] = "true"
         if updated_after_ms is not None:
             params["date_updated_gt"] = int(updated_after_ms)
+        if subtasks:
+            params["subtasks"] = "true"
         if list_ids:
             params["list_ids[]"] = list_ids
         if tags:
@@ -890,6 +892,8 @@ def finished_tickets(spaces: list, start: date, end: date, api_key: str = None) 
     included, as {id, title, space, day, description}, for tasks/newsletter.py.
     Only those Spaces are asked for: another Space's tickets never reach this Mac.
 
+    Subtasks count: a finished one can be the news when its parent is still open.
+
     ClickUp can filter on the update time, not the finish time, so the finish day
     is checked here; an old ticket that got a comment this week stays out."""
     token, err = _client(api_key)
@@ -905,7 +909,7 @@ def finished_tickets(spaces: list, start: date, end: date, api_key: str = None) 
         if not chosen:
             return {"error": "no Spaces named"}
         tasks = _fetch_tasks(token, team_id, list(chosen), include_done=True,
-                             updated_after_ms=int(since.timestamp() * 1000) - 1)
+                             updated_after_ms=int(since.timestamp() * 1000) - 1, subtasks=True)
     except _ClickUpError as e:
         return {"error": str(e)}
     except Exception as e:

@@ -15,15 +15,24 @@ same week.
 1. **Gather.** Tickets finished in the week (`finished_tickets`, by the local finish
    day; `won't do` and cancelled ones do not count), and every `Accomplished` and `Learned` line of
    the AI-chat log. Repository reviews and bookkeeping lines are dropped.
+   Finished subtasks count. Prices and contact details are taken out.
 2. **Hold.** The privacy rules below. A held item never reaches the model.
-3. **Score.** One call per item, thinking off, 0-10. 4 or more goes on the list. An
-   app release ticket is listed by its title: its notes list small fixes, and the
-   model scored it 3.
-4. **Merge.** Embeddings at 0.84 or more are one story, kept under its ticket. Two
-   different version numbers are never one story. The merged item takes the strictest
-   rule of its parts. A story he kept in the last 8 weeks does not come back.
-5. **Draft.** A headline and two sentences for the best 12.
+3. **Pick.** The model reads the whole week at once, one call for each kind: Business,
+   Release, New, Learned. It names a story and the numbers of its lines, and Python
+   maps them back. New reads the tickets alone, five times, and
+   the most frequent answers win. At most 8 stories.
+4. **Drop repeats.** A story made of lines another story used, or one that is the same
+   (embeddings at 0.84 or more) as one on the list or one he kept in the last 8 weeks.
+   Two different version numbers are never one story.
+5. **Draft.** A headline and two sentences for each story, from its own lines.
 6. **Push** a count and a link, never an item's words.
+
+**The week so far.** The page can start the same job for the current week
+(`--this-week`, through the dashboard's `RunManager`), so he can build the list over
+the week. It reads up to now, and sends no push. Today's work is there only as
+finished tickets, because the chat log is written at night. A later
+run, Monday's too, adds a story only when it has a line that no run read before, and
+only while fewer than 8 are kept or undecided.
 
 ClickUp down is a failed run. A missing chat-log day is not: the page names the day.
 
@@ -38,17 +47,21 @@ The model is never asked whether something is private.
   dropped whole from the raw text, a ticket with one is dropped, and a Space whose
   name has one is not asked for. The words live in settings because this repo is
   public. **An empty list stops the job and the copy.**
-- **Hold back.** `WREN_NEWSLETTER_HOLD` (names), money amounts, business words, and
-  messages to someone. Held items show on the page with the rule, and no draft.
-- **Contact details** are scrubbed first. Holding an item for an address in its notes
-  cost 4 of Craig's 18 keeps.
-- **VibeFoundry chat lines** can hold client contract details, so a good one starts as
-  Private with no draft.
+- **Hold back.** `WREN_NEWSLETTER_HOLD` (names) and messages to someone. Held items show
+  on the page with the rule, and no draft. A chat session with one of the names is
+  about that person: only its lines with the name are listed, as held, and its other
+  lines are dropped, because they say a first name or a short form. **A short form in
+  another session gets through, so add short forms to the list too.**
+- **Prices and contact details** are taken out of the text first. Holding an item for
+  an address in its notes cost 4 of Craig's 18 keeps.
+- **A warning** is on a story with a business word, or from a VibeFoundry chat, because
+  it can hold client details. The business words used to hold an item, and that hid
+  the biggest story of the first week.
 - **The final check** (`compose`) runs the same rules over the note, headlines and
   text he is about to copy. He can let a rule through until those words change; a
   never word cannot be let through.
 - **Local model only.** Every call passes `backend="ollama"`, so `WREN_LLM_BACKEND`
-  cannot send these notes off the Mac. The job's log has ids and scores, no words.
+  cannot send these notes off the Mac. The job's log has ids and counts, no words.
 
 Rules catch known words only. On the first real run the model drafted an item that
 named three clubs he had just emailed; that is where "messages to someone" comes
@@ -56,9 +69,13 @@ from. His review stays the last check.
 
 ## The page
 
+The week list starts with **This week so far**. Picking it the first time starts a
+look; **Check for new items** looks again. New items go to the end, so he can keep
+typing.
+
 Keep, Skip or Private; edit the headline and text; pick the section; Move up. The
 first kept item is the top story, and its label names its section. He writes the opening note. Two
-closed lists, skipped (closest calls first) and held, let him add an item to the
+closed lists, tickets that were left out and held items, let him add an item to the
 list and write it himself. **Add your own update** puts in an empty item, already kept, for
 something Wren did not find; it gets the same final privacy check. Changes save as he types to `config/newsletter.json`,
 kept a year. A second run of the job never overwrites them.
@@ -75,25 +92,22 @@ Gmail is never changed. It needs the `gmail.compose` permission.
 
 ## Testing the model
 
-`evals/newsletter_eval.py` scores the items Craig marked keep or skip, or runs the
-real chat log for some days. The marks and items are private, so they are a path,
-never a file here.
-
 ```
-.venv/bin/python -m evals.newsletter_eval --key <key.json> --weeks 1,3
-.venv/bin/python -m evals.newsletter_eval --log 2026-12-09 2026-12-15 --never <word>
+.venv/bin/python -m evals.newsletter_eval 2026-12-14 2026-12-20 --runs 2
 ```
 
-Results of 2026-12-23: 113 items over four weeks, 18 keep and 95 skip. Two weeks were
-used to adjust the prompt and two were held back. Pass mark: 8 of 9 keeps on the
-held-back weeks, at a score of 6 or more. **No model passed.**
+It prints the stories for a past week and stores nothing. The output is private.
 
-| Held-back weeks | Keeps found | Runs |
-|---|---|---|
-| `gemma4:26b-mlx`, score 6 or more | 6 of 9 | 3 |
-| `qwen3.8:27b-mlx`, score 6 or more | 7 of 9 | 1 |
-| `gemma4:26b-mlx`, score 4 or more | 7 of 9 | 3, read after the test, so not blind |
+The first version scored each line alone, 0 to 10. On 2026-12-23 it found 2 of the 5
+stories Craig named for the week. Of the other three, a business word held one, one was
+in small pieces that each scored 3, and one (reader growth) is in no source.
 
-Craig chose 4, with the near misses on top of the skipped list. **Run the test again
-after about four issues**, with the new choices in `config/newsletter.json`. Leave
-out items whose source is `you`: Wren never scored them.
+| Same two weeks of text, 2026-12-23 | Of the 4 stories in the data |
+|---|---|
+| Score each line, `gemma4:26b-mlx` | 2 |
+| Whole week, one call, first brief, `gemini-3.8-flash` | 2, both runs |
+| Whole week, one call for each kind, this brief, `gemma4:26b-mlx` | 4, in 10 of 10 runs |
+
+So the brief and the input mattered more than the model. The brief was written after he
+named the stories, so the last row is not a blind test: his keep and skip choices in the
+next weeks are. The drafts still make small mistakes. One gave the wrong version number.

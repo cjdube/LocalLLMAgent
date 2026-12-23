@@ -1063,7 +1063,7 @@ class RunManager:
         self._procs: dict[str, subprocess.Popen] = {}
         self._lock = threading.Lock()
 
-    def start(self, task_key: str) -> dict:
+    def start(self, task_key: str, *args: str) -> dict:
         task = task_by_key(task_key)
         if task is None:
             return {"ok": False, "error": "unknown task"}
@@ -1086,7 +1086,7 @@ class RunManager:
             # copy right after Popen so it isn't left dangling in this process.
             with open(launchd_log, "a") as out:
                 proc = subprocess.Popen(
-                    [str(VENV_PYTHON), "-m", task["module"]],
+                    [str(VENV_PYTHON), "-m", task["module"], *args],
                     cwd=str(_ROOT),
                     stdout=out,
                     stderr=subprocess.STDOUT,

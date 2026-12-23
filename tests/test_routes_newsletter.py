@@ -22,7 +22,7 @@ def client(monkeypatch):
     monkeypatch.setenv("WREN_NEWSLETTER_NEVER", "SecretCo")
     srv.app.config["TESTING"] = True
     nl.save_week(date(2026, 11, 16), date(2026, 11, 22), [
-        {"id": "a", "headline": "Head", "text": "It cost $9.", "section": "Built",
+        {"id": "a", "headline": "Head", "text": "It cost $9.", "section": "New",
          "choice": "keep", "group": "suggested", "allowed": []}], [])
     with srv.app.test_client() as c:
         with c.session_transaction() as s:
@@ -37,6 +37,7 @@ def test_every_route_needs_the_login():
         assert c.post(URL, json={"note": "x"}).status_code == 401
         assert c.post(URL + "/compose", json={}).status_code == 401
         assert c.post(URL + "/draft", json={}).status_code == 401
+        assert c.post("/api/newsletter/look", json={}).status_code == 401
         assert b"Suggested" not in c.get("/newsletter").data
 
 
@@ -89,3 +90,22 @@ def test_a_failed_draft_says_so_and_leaves_no_stamp(client, monkeypatch):
     r = client.post(URL + "/draft", json={})
     assert r.status_code == 502 and "403" in r.get_json()["error"]
     assert "drafted" not in nl.weeks()["2026-11-22"]
+
+
+def test_a_look_starts_the_job_and_opens_the_week_for_his_edits(client, monkeypatch):
+    started = []
+    monkeypatch.setattr(rn.run_manager, "start", lambda *a: started.append(a) or {"ok": True})
+    monkeypatch.setattr(nl, "this_week", lambda: (date(2026, 11, 23), date(2026, 11, 29)))
+    assert client.post("/api/newsletter/look", json={}).status_code == 200
+    assert started == [("newsletter", "--this-week")]
+    body = client.get("/api/newsletter").get_json()
+    assert body["this_week"] == {"id": "2026-11-29", "start": "2026-11-23"}
+    assert body["weeks"][0]["id"] == "2026-11-29" and "checked" not in body["weeks"][0]
+    assert client.post("/api/newsletter/2026-11-29", json={"add": True}).status_code == 200
+
+
+def test_a_look_that_cannot_start_says_why_and_stores_nothing(client, monkeypatch):
+    monkeypatch.setattr(rn.run_manager, "start", lambda *a: {"ok": False, "error": "already running"})
+    r = client.post("/api/newsletter/look", json={})
+    assert r.status_code == 409 and r.get_json()["error"] == "already running"
+    assert list(nl.weeks()) == ["2026-11-22"]

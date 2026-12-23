@@ -10,6 +10,7 @@ from flask import Blueprint, jsonify, request
 from agent import newsletter
 from agent.tools import email
 from chat.auth import _authenticated
+from chat.routes_dashboard import run_manager
 
 logger = logging.getLogger("wren")
 
@@ -20,8 +21,23 @@ newsletter_bp = Blueprint("newsletter", __name__)
 def api_newsletter():
     if not _authenticated():
         return jsonify({"error": "not authenticated"}), 401
+    start, end = newsletter.this_week()
     return jsonify({"weeks": [{"id": key, **week} for key, week in newsletter.weeks().items()],
+                    "this_week": {"id": end.isoformat(), "start": start.isoformat()},
                     "sections": newsletter.SECTIONS})
+
+
+@newsletter_bp.route("/api/newsletter/look", methods=["POST"])
+def api_newsletter_look():
+    """Start the job for the week so far. The page then polls the job's status."""
+    if not _authenticated():
+        return jsonify({"error": "not authenticated"}), 401
+    result = run_manager.start("newsletter", "--this-week")
+    logger.info("newsletter: look at this week -> %s", result)
+    if result["ok"]:
+        # He can write and add his own updates while Wren reads.
+        newsletter.save_week(*newsletter.this_week(), [], None)
+    return jsonify(result), (200 if result["ok"] else 409)
 
 
 @newsletter_bp.route("/api/newsletter/<week_id>", methods=["POST"])

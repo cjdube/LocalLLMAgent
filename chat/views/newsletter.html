@@ -69,12 +69,16 @@
 
   <main>
     <select id="week" aria-label="Week"></select>
-    <p id="empty" class="lede" hidden>No list yet. Wren makes one each Monday morning.</p>
+    <p id="empty" class="lede" style="margin-top:14px" hidden>No list for this week yet. Wren makes one each Monday morning, or you can start now.</p>
+    <div id="look" class="acts" style="align-items:center" hidden>
+      <button id="lookNow">Check for new items</button>
+      <span id="looked" class="meta" style="margin:0" role="status"></span>
+    </div>
     <div id="review" hidden>
       <p id="lede" class="lede" style="margin-top:14px"></p>
       <h2><label for="note">Your opening note (you write this)</label></h2>
       <textarea id="note"></textarea>
-      <h2>Suggested. This is a shortlist, not a ranking. The first one you keep is the lead story.</h2>
+      <h2>Suggested stories. The first one you keep is the lead story.</h2>
       <div id="suggested" class="panel"></div>
       <div class="acts"><button id="add">Add your own update</button></div>
       <details class="panel"><summary id="skippedTitle"></summary><div id="skipped"></div></details>
@@ -117,7 +121,7 @@ function fmtDay(day) {
   return new Date(day + "T12:00:00").toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
-let weeks = [], sections = [], week = null, made = null;
+let weeks = [], sections = [], week = null, made = null, thisWeek = null, looking = false;
 
 // Saves go out one at a time and in order, so a slow one cannot land on top of a
 // newer edit. Typing waits for a pause; pending holds what has not gone out yet.
@@ -158,7 +162,8 @@ function countText() {
 
 function metaLine(i) {
   if (i.source === "you") return el("p", "meta", i.project);
-  const parts = [i.project, i.source === "ticket" ? "ticket" : "chat log", fmtDay(i.day)];
+  const from = i.lines ? `${i.lines.length} note${i.lines.length > 1 ? "s" : ""}` : i.source === "ticket" ? "ticket" : "chat log";
+  const parts = [i.project, from, fmtDay(i.day)];
   if (i.score != null) parts.push(`score ${i.score}/10`);
   return el("p", "meta", parts.join(" · "));
 }
@@ -234,25 +239,92 @@ function fill(id, rows, emptyText) {
   $(id).replaceChildren(...(rows.length ? rows : [el("p", "empty", emptyText)]));
 }
 function renderSuggested(focusId) {
-  fill("suggested", inGroup("suggested").map(suggestedRow), "Nothing this week. Look in the skipped list.");
+  fill("suggested", inGroup("suggested").map(suggestedRow), "No stories yet. Look at what Wren left out.");
   if (focusId) ($(focusId) || $("note")).focus();
   $("status").textContent = countText();
 }
-function render() {
+function renderClosed() {
   const skipped = inGroup("skipped"), held = inGroup("held");
+  $("skippedTitle").textContent = `${skipped.length} left out. Wren did not see a story in these.`;
+  $("heldTitle").textContent = `${held.length} held back by a privacy rule. They have no draft.`;
+  fill("skipped", skipped.map(closedRow), "Nothing left out.");
+  fill("held", held.map(closedRow), "Nothing held back.");
+}
+function render() {
+  $("review").hidden = $("bar").hidden = !!week.unsaved;
+  $("empty").hidden = !week.unsaved;
+  renderLook();
   $("lede").textContent = `${fmtDay(week.start)} to ${fmtDay(week.id)}. Keep, skip or mark each one private. `
     + "Change any words. Your changes save as you type."
     + (week.missing.length ? ` There is no chat log for ${week.missing.map(fmtDay).join(", ")}.` : "");
   $("note").value = week.note;
   renderSuggested();
-  $("skippedTitle").textContent = `${skipped.length} skipped. The closest calls are first.`;
-  $("heldTitle").textContent = `${held.length} held back by a privacy rule. They have no draft.`;
-  fill("skipped", skipped.map(closedRow), "Nothing skipped.");
-  fill("held", held.map(closedRow), "Nothing held back.");
+  renderClosed();
 }
+
+// ---- the week so far ----
+
+function renderLook(text) {
+  $("look").hidden = week !== thisWeek;
+  $("lookNow").disabled = looking;
+  const at = thisWeek.checked && new Date(thisWeek.checked).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  $("looked").textContent = text || (looking
+    ? "Wren is reading this week's work. This takes a few minutes, or longer if she is busy. You can edit, or leave this page and come back."
+    : at ? `Last checked ${at}.` : "");
+}
+async function look() {
+  looking = true;
+  renderLook();
+  let r;
+  try { r = await post("/api/newsletter/look", {}); }
+  catch (e) { r = { error: "Wren did not answer" }; }
+  if (!r.ok && r.error !== "already running") {
+    looking = false;
+    renderLook(`Not started: ${r.error}.`);
+    return;
+  }
+  if (r.ok && thisWeek.unsaved) {
+    delete thisWeek.unsaved;
+    if (week === thisWeek) render();
+  }
+  watch();
+}
+async function watch() {
+  looking = true;
+  renderLook();
+  for (let running = true; running;) {
+    await new Promise(done => setTimeout(done, 3000));
+    try {
+      const r = await fetch("/api/run/newsletter/status");
+      running = r.ok ? (await r.json()).running : r.status !== 401;
+    } catch (e) { /* Wren may be restarting: ask again */ }
+  }
+  looking = false;
+  let fresh;
+  try { fresh = (await (await fetch("/api/newsletter")).json()).weeks.find(w => w.id === thisWeek.id); }
+  catch (e) { /* said below */ }
+  if (!fresh || fresh.checked === thisWeek.checked) {
+    renderLook("Wren stopped before the end. Try again, or look at the newsletter log.");
+    return;
+  }
+  // Only add: he may be typing in a row that is already here.
+  const have = new Set(thisWeek.items.map(i => i.id)), first = !inGroup("suggested").length;
+  const added = fresh.items.filter(i => !have.has(i.id));
+  thisWeek.items.push(...added);
+  thisWeek.checked = fresh.checked;
+  thisWeek.missing = fresh.missing;
+  const found = added.filter(i => i.group === "suggested");
+  renderLook(found.length ? `Done. ${found.length} new, at the end of the list.` : "Done. No new stories.");
+  if (week !== thisWeek) return;
+  if (first) renderSuggested();
+  else found.forEach(i => $("suggested").appendChild(suggestedRow(i, inGroup("suggested").indexOf(i))));
+  renderClosed();
+}
+$("lookNow").onclick = look;
 
 function show(result) {
   $("review").hidden = $("week").hidden = $("see").hidden = result;
+  $("look").hidden = result || week !== thisWeek;
   $("result").hidden = $("back").hidden = $("copy").hidden = $("draft").hidden = !result;
   $("drafts").hidden = !result || !week.drafted;
   $("draft").textContent = week.drafted ? "Make another draft" : "Make Gmail draft";
@@ -330,17 +402,28 @@ $("week").onchange = async () => {
   week = weeks.find(w => w.id === $("week").value);
   $("allow").hidden = true;
   render();
+  if (week.unsaved && !looking) look();
 };
 
 (async () => {
   const data = await (await fetch("/api/newsletter")).json();
-  weeks = data.weeks || []; sections = data.sections || [];
-  $("week").hidden = $("review").hidden = $("bar").hidden = !weeks.length;
-  $("empty").hidden = !!weeks.length;
-  if (!weeks.length) return;
-  weeks.forEach(w => { const o = el("option", null, `Week of ${fmtDay(w.start)}`); o.value = w.id; $("week").appendChild(o); });
+  weeks = data.weeks; sections = data.sections;
   week = weeks[0];
+  thisWeek = weeks.find(w => w.id === data.this_week.id);
+  if (!thisWeek) {
+    thisWeek = { ...data.this_week, unsaved: true, note: "", items: [], missing: [] };
+    weeks.unshift(thisWeek);
+  }
+  week = week || thisWeek;
+  weeks.forEach(w => {
+    const o = el("option", null, w === thisWeek ? `This week so far (from ${fmtDay(w.start)})` : `Week of ${fmtDay(w.start)}`);
+    o.value = w.id;
+    $("week").appendChild(o);
+  });
+  $("week").value = week.id;
   render();
+  // A look he started before he left the page.
+  if ((await (await fetch("/api/run/newsletter/status")).json()).running) watch();
 })();
 </script>
 <script src="/static/nav.js"></script>

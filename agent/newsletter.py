@@ -5,9 +5,11 @@ tasks/newsletter.py fills one week at a time; the /newsletter page
 The rules live here because both sides need them: the job checks what it
 gathered, and compose() checks the final words again, edits included.
 
-An item: id, source (ticket, chat, or you for one he added himself), project, title, facts, day, score, headline, text, section,
-flags, held (the rule that held it, or None), choice (keep, skip, private or
-None), group (suggested, held or skipped), allowed (reasons he let through once).
+An item: id, source (story, ticket, chat, or you for one he added himself),
+project, title, facts, day, headline, text, section, flags, held (the rule that
+held it, or None), choice (keep, skip, private or None), group (suggested, held or
+skipped), allowed (reasons he let through once). A story also has lines: the ids of
+the tickets and chat lines it is made of. Weeks before 2026-12-21 have a score.
 """
 
 import re
@@ -15,8 +17,10 @@ import secrets
 from datetime import date, datetime, timedelta
 from html import escape
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from agent import config, prefs
+from agent.dates import local_timezone
 from agent.store import atomic_write_json, load_json, locked
 
 _STORE_PATH = Path(__file__).resolve().parent.parent / "config" / "newsletter.json"
@@ -24,7 +28,7 @@ _STORE_PATH = Path(__file__).resolve().parent.parent / "config" / "newsletter.js
 # Long enough for the choices to serve as the next test's answer key.
 RETENTION_DAYS = 365
 
-SECTIONS = ("Built", "Business", "Learned", "Up next")
+SECTIONS = ("Release", "New", "Business", "Learned", "Up next")
 CHOICES = ("keep", "skip", "private", None)
 _EDITABLE = {"choice": CHOICES, "section": SECTIONS, "group": ("suggested",)}
 MAX_TEXT_CHARS = 5000
@@ -32,12 +36,15 @@ MAX_TEXT_CHARS = 5000
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _PHONE_RE = re.compile(r"(?<!\d)(?:\+?1[ .-]?)?\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}(?!\d)")
 
+_MONEY_RE = re.compile(r"[$€£]\s?\d[\d,.]*[kKmM]?")
+BUSINESS_WORD = "a business word"
+
 # What holds an item back whatever its words, as (reason, pattern).
 _PATTERNS = [
     ("an email address", _EMAIL_RE),
     ("a phone number", _PHONE_RE),
     ("a money amount", re.compile(r"[$€£]\s?\d")),
-    ("a business word", re.compile(r"\b(?:contracts?|proposals?|invoices?|NDA|outreach"
+    (BUSINESS_WORD, re.compile(r"\b(?:contracts?|proposals?|invoices?|NDA|outreach"
                                    r"|prospects?|clients?)\b", re.I)),
     # Who he writes to is who he wants to win: a real run drafted an item that
     # named three clubs he had just emailed.
@@ -71,17 +78,22 @@ def has_never(text: str, never: list) -> bool:
 
 
 def scrub(text: str) -> str:
-    """`text` without email addresses and phone numbers. An address in a ticket's
-    notes does not make the work private: holding on it cost 4 of Craig's 18 keeps.
-    So gathered facts are scrubbed first, then checked with hold_reason."""
-    return _PHONE_RE.sub("[removed]", _EMAIL_RE.sub("[removed]", text))
+    """`text` without email addresses, phone numbers and prices. They do not make the
+    work private: holding on an address cost 4 of Craig's 18 keeps, and a new offer
+    always has a price. So gathered facts are scrubbed first, then checked."""
+    for pattern in (_EMAIL_RE, _PHONE_RE, _MONEY_RE):
+        text = pattern.sub("[removed]", text)
+    return text
+
+
+def names_in(text: str, names: list) -> list:
+    """The `names` in `text`: clients, possible clients and people he has not cleared."""
+    return [n for n in names if re.search(rf"(?<!\w){re.escape(n)}(?!\w)", text, re.I)]
 
 
 def hold_reasons(text: str, names: list) -> list:
-    """Every rule that holds `text` back. `names` are clients, possible clients
-    and people he has not cleared."""
-    found = [f"the name “{n}”" for n in names
-             if re.search(rf"(?<!\w){re.escape(n)}(?!\w)", text, re.I)]
+    """Every rule that holds `text` back."""
+    found = [f"the name “{n}”" for n in names_in(text, names)]
     return found + [why for why, pattern in _PATTERNS if pattern.search(text)]
 
 
@@ -97,18 +109,32 @@ def weeks() -> dict:
     return dict(sorted(_load()["weeks"].items(), reverse=True))
 
 
-def save_week(start: date, end: date, items: list, missing: list) -> dict:
+def this_week() -> tuple:
+    """(Monday, Sunday) of the week that is not over yet, in local days."""
+    today = datetime.now(ZoneInfo(local_timezone())).date()
+    start = today - timedelta(days=today.weekday())
+    return start, start + timedelta(days=6)
+
+
+def save_week(start: date, end: date, items: list, missing: list | None,
+              seen: list = ()) -> dict:
     """Store a run. A second run for the same week adds what is new and leaves
-    every item already there alone, with his choices, edits and order."""
+    every item already there alone, with his choices, edits and order. `missing`
+    is None when no run has finished yet: that only opens the week for his edits.
+    `seen` is the ids of every line the run read, used or not."""
     with locked(_STORE_PATH):
         data = _load()
         cutoff = (end - timedelta(days=RETENTION_DAYS)).isoformat()
         data["weeks"] = {k: w for k, w in data["weeks"].items() if k >= cutoff}
         week = data["weeks"].setdefault(end.isoformat(), {
-            "start": start.isoformat(), "note": "", "note_allowed": [], "items": []})
+            "start": start.isoformat(), "note": "", "note_allowed": [], "items": [],
+            "missing": []})
         have = {i["id"] for i in week["items"]}
         week["items"] += [i for i in items if i["id"] not in have]
-        week["missing"] = missing
+        if missing is not None:
+            week["missing"] = missing
+            week["seen"] = sorted({*week.get("seen", []), *seen})
+            week["checked"] = datetime.now().isoformat(timespec="seconds")
         atomic_write_json(_STORE_PATH, data)
     return week
 
@@ -127,7 +153,7 @@ def update(week_id: str, change: dict) -> dict:
         elif change.get("add") is True:
             item = {"id": f"you-{secrets.token_hex(6)}", "source": "you", "project": "Your own update",
                     "title": "", "facts": "", "day": date.today().isoformat(), "score": None,
-                    "headline": "", "text": "", "section": "Built", "flags": [], "held": None,
+                    "headline": "", "text": "", "section": "New", "flags": [], "held": None,
                     "choice": "keep", "group": "suggested", "allowed": []}
             week["items"].append(item)
             atomic_write_json(_STORE_PATH, data)

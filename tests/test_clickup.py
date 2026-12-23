@@ -1238,6 +1238,7 @@ def test_finished_tickets_go_by_the_local_finish_day(stub, monkeypatch):
     assert out["items"][0]["space"] == "Blog" and out["items"][0]["description"] == "Notes."
     [params] = [p for path, p in stub.calls if path.endswith("/task")]
     assert params["space_ids[]"] == ["90147349460"] and params["include_closed"] == "true"
+    assert params["subtasks"] == "true"
 
 
 @pytest.mark.parametrize("status", NOT_DOING)
