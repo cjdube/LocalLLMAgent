@@ -415,8 +415,8 @@ def build_stub(stub, monkeypatch):
         stub.events.append(("enqueue", title, plan_name, plan_text))
         return state["queue"]
 
-    def _comment(title, comment, api_key=None):
-        stub.events.append(("comment", title, comment))
+    def _comment(task_id, comment, api_key=None):
+        stub.events.append(("comment", task_id, comment))
         return {}
 
     def _move(title, status, api_key=None):
@@ -425,7 +425,7 @@ def build_stub(stub, monkeypatch):
 
     monkeypatch.setattr(clickup_watcher.clickup, "clickup_task_detail", _detail)
     monkeypatch.setattr(clickup_watcher.clickup, "download_attachment", _download)
-    monkeypatch.setattr(clickup_watcher.clickup, "comment_on_clickup_task", _comment)
+    monkeypatch.setattr(clickup_watcher.clickup, "comment_on_clickup_task_by_id", _comment)
     monkeypatch.setattr(clickup_watcher.clickup, "move_clickup_task", _move)
     monkeypatch.setattr(clickup_watcher.build_queue, "enqueue", _enqueue)
     stub.state["tasks"] = [_tagged_task(title="Add up-arrow recall", tag="wren-build")]

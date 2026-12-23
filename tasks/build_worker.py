@@ -509,7 +509,7 @@ def _report_back(job: dict, text: str, title_line: str, logger) -> None:
         # remove_clickup_tag. The WRITE_TOOLS / UNATTENDED_EXCLUDED_TOOLS gates
         # govern what the MODEL may call; no model is involved here and every
         # word of this comment was written in Python.
-        result = clickup.comment_on_clickup_task(title=job["title"], comment=text)
+        result = clickup.comment_on_clickup_task_by_id(job["task_id"], text)
         if "error" in result:
             logger.warning(f"could not comment on {job['title']!r}: {result['error']}")
     except Exception:

@@ -208,7 +208,7 @@ def plan_for_build(detail: dict) -> tuple:
     return plans[0], None
 
 
-def _say(title: str, message: str, logger) -> None:
+def _say(task: dict, message: str, logger) -> None:
     """Write one line back onto the Task, prefixed like every other answer Wren
     leaves there. Called as a library function, exactly as remove_clickup_tag is
     — the WRITE_TOOLS gates govern what the MODEL may call, and no model is
@@ -219,9 +219,9 @@ def _say(title: str, message: str, logger) -> None:
     no reason to look.
     """
     text = f"{comment_prefix(BUILD_TAG)} {message}"
-    result = clickup.comment_on_clickup_task(title=title, comment=text)
+    result = clickup.comment_on_clickup_task_by_id(task["id"], text)
     if "error" in result:
-        logger.warning(f"could not comment on {title!r}: {result['error']}")
+        logger.warning(f"could not comment on {task['title']!r}: {result['error']}")
 
 
 def _handle_build(task: dict, logger) -> bool:
@@ -254,21 +254,21 @@ def _handle_build(task: dict, logger) -> bool:
     plan, why = plan_for_build(detail)
     if why:
         logger.info(f"{task['title']!r} not built: {why}")
-        _say(task["title"], f"not started — {why}", logger)
+        _say(task, f"not started — {why}", logger)
         return False
 
     got = clickup.download_attachment(plan["url"])
     if "error" in got:
         logger.error(f"could not download the plan for {task['title']!r}: {got['error']}")
-        _say(task["title"], f"not started — the plan could not be downloaded "
-                            f"({got['error']}). Re-apply the tag to try again.", logger)
+        _say(task, f"not started — the plan could not be downloaded "
+                   f"({got['error']}). Re-apply the tag to try again.", logger)
         return False
 
     job = build_queue.enqueue(task["id"], task["title"], got["text"], plan.get("title", ""))
     if "error" in job:
         logger.error(f"could not queue a build for {task['title']!r}: {job['error']}")
-        _say(task["title"], f"not started — {job['error']}. Re-apply the tag once "
-                            "the queue has drained.", logger)
+        _say(task, f"not started — {job['error']}. Re-apply the tag once "
+                   "the queue has drained.", logger)
         return False
 
     logger.info(f"queued build {job['id']} for {task['title']!r} "

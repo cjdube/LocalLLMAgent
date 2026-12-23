@@ -715,7 +715,7 @@ def comment_on_clickup_task(title: str, comment: str, api_key: str = None) -> di
 
 def comment_on_clickup_task_by_id(task_id: str, comment: str, api_key: str = None) -> dict:
     """comment_on_clickup_task for a caller that already holds the task id —
-    agent/nudge_actions.py, whose id came from open_tickets. A **library
+    agent/nudge_actions.py, tasks/clickup_watcher.py and tasks/build_worker.py. A **library
     function, not a chat tool**: the model names tasks by title, and a title
     lookup here could land on a renamed or same-named task."""
     if not task_id:

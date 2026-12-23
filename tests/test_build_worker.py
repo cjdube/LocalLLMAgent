@@ -81,8 +81,8 @@ def reported(monkeypatch):
     pushes, comments = [], []
     monkeypatch.setattr(build_worker, "notify",
                         lambda message, title=None, **k: pushes.append((title, message)))
-    monkeypatch.setattr(build_worker.clickup, "comment_on_clickup_task",
-                        lambda title, comment, **k: comments.append((title, comment)) or {})
+    monkeypatch.setattr(build_worker.clickup, "comment_on_clickup_task_by_id",
+                        lambda task_id, comment, **k: comments.append((task_id, comment)) or {})
     return type("Reported", (), {"pushes": pushes, "comments": comments})()
 
 
@@ -498,6 +498,8 @@ def test_a_finished_build_is_marked_done_and_reported_both_ways(
     assert build_queue.list_jobs()[0]["status"] == "done"
     assert len(reported.pushes) == 1
     assert len(reported.comments) == 1
+    # The id, never the title: a build runs long enough for the Task to be renamed.
+    assert reported.comments[0][0] == "86bb"
     assert "wren-build/thing-ab12" in reported.comments[0][1]
 
 
