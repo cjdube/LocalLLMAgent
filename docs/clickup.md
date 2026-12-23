@@ -132,7 +132,8 @@ It returns two lists, stacked in one section, because each is thin on its own:
 - **`moved`** — what changed since the cursor. This is the news, and it is
   silent on a quiet day. It includes finished items, because "X shipped" is the
   most interesting thing that can happen to a backlog item and ClickUp's default
-  filter would drop exactly that.
+  filter would drop exactly that. Tickets he decided not to do are left out, here
+  and in the "+N more" count ([below](#not-doing-is-not-finished)).
 - **`in_flight`** — what is in ClickUp's **Active** status group right now,
   freshest first. This reads the same every morning until something changes,
   which is the point: it is the standing answer to "what am I in the middle
@@ -406,7 +407,8 @@ one still queued.
 
 `finished_tickets(spaces, start, end)` is for `tasks/newsletter.py`: what was finished
 in the **named** Spaces between two local days. ClickUp filters on the update time, so
-the finish day is checked here. "cancelled" is a closed status and is left out.
+the finish day is checked here. Tickets he decided not to do are left out
+([below](#not-doing-is-not-finished)).
 
 ## Closed Tasks live in ScribeJay now
 
@@ -434,8 +436,19 @@ account's 57 items are shipped. `list_clickup_tasks` keeps ClickUp's default, be
 "the backlog" means the live one — and says so in the result, so an omission
 that large is never invisible. ClickUp still returns a status of type `done`
 (PodiumBoard's "complete"), so `_drop_finished` removes those here: 63 finished
-items were counted as open (2026-12-21). A status asked for by name is not dropped. `include_done` turns it back on, and
-`read_clickup_task` always sets it.
+items were counted as open (2026-12-21). A status asked for by name is not dropped, and naming one also asks ClickUp for
+closed items; before 2026-12-23 `status="shipped"` alone came back empty.
+`include_done` turns finished items back on, and `read_clickup_task` always sets it.
+
+<a id="not-doing-is-not-finished"></a>
+**"Not doing" is not finished, and only the name says so.** The Wren Space ends a
+dropped ticket in `won't do` (type `done`) and PodiumBoard in `cancelled` (type
+`closed`), the same types as `complete` and `shipped`. `_NOT_DOING` is the one list
+of those names, matched by slug, so case and a straight or curly apostrophe do not
+matter. These tickets stay out of the backlog, the brief, the newsletter, and
+`include_done`, whose result says how many it left out. He can still read one by
+title, move a ticket there, or list them with `status`. `space_tickets` keeps them:
+a dropped post idea is still not a new idea.
 
 **Timestamps are UTC milliseconds; days are local.** ClickUp sends 13-digit
 epoch milliseconds, sometimes as a string and sometimes as an int. They are

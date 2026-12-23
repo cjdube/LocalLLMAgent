@@ -290,6 +290,15 @@ def _fetch_tasks(token: str, team_id: str, space_ids: list, include_done: bool,
 # in a status of type "done" (PodiumBoard's "complete"), which still comes back.
 _FINISHED_TYPES = ("closed", "done")
 
+# Statuses that end a Task without the work being done. ClickUp gives them the same
+# types as "shipped" and "complete", so only the name tells them apart. Slugs, so
+# case and a straight or curly apostrophe in "won't do" make no difference.
+_NOT_DOING = ("wontdo", "cancelled", "canceled")
+
+
+def _is_not_doing(task: dict) -> bool:
+    return _slug((task.get("status") or {}).get("status", "")) in _NOT_DOING
+
 
 def _drop_finished(tasks: list, spaces: list) -> list:
     """The tasks that are still open, by each Space's own status types."""
@@ -413,16 +422,23 @@ def list_clickup_tasks(space: str = None, list_name: str = None, status: str = N
             found = _resolve_list(_lists(token, home["id"]), list_name, home["space"])
             list_ids = [found["id"]]
         wanted_status = _resolve_status(chosen, status) if status else None
-        tasks = _fetch_tasks(token, team_id, [a["id"] for a in chosen], include_done,
-                             list_ids=list_ids)
+        # ClickUp hides closed Tasks, so a closed status asked for by name needs them.
+        tasks = _fetch_tasks(token, team_id, [a["id"] for a in chosen],
+                             include_done or bool(wanted_status), list_ids=list_ids)
     except _ClickUpError as e:
         return {"error": str(e)}
     except Exception as e:
         return http_error(e)
 
     # A status asked for by name is wanted even when it is a finished one.
-    if not include_done and not wanted_status:
-        tasks = _drop_finished(tasks, spaces)
+    not_doing = 0
+    if not wanted_status:
+        if include_done:
+            kept = [t for t in tasks if not _is_not_doing(t)]
+            not_doing = len(tasks) - len(kept)
+            tasks = kept
+        else:
+            tasks = _drop_finished(tasks, spaces)
     space_by_id = {a["id"]: a["space"] for a in spaces}
     rows = [_row(t, space_by_id) for t in tasks]
     if wanted_status:
@@ -442,8 +458,13 @@ def list_clickup_tasks(space: str = None, list_name: str = None, status: str = N
         "items_shown": len(shown),
         "spaces": [a["space"] for a in spaces],
     }
-    if not include_done:
+    if not include_done and not wanted_status:
         out["note"] = "Items in a done/closed status are excluded. Pass include_done to see them."
+    elif not_doing:
+        out["note"] = (
+            f"{not_doing} items he decided not to do (won't do, cancelled) are excluded. "
+            "They are not finished work. Pass that status by name to see them."
+        )
     if len(shown) < len(rows):
         out["partial"] = (
             f"Showing the {len(shown)} most recently updated of {len(rows)} items. "
@@ -767,6 +788,7 @@ def clickup_digest(since_ms: int = None, api_key: str = None) -> dict:
     - `moved`: what changed since `since_ms` — the news. Includes finished
       items, since "X shipped" is the most interesting thing that can happen to
       a backlog item and excluding the Closed group would drop exactly that.
+      Items he decided not to do (_NOT_DOING) are left out: that is not news.
     - `in_flight`: what sits in ClickUp's **Active** status group right now,
       freshest first, plus `stalest` — the one that has gone longest untouched.
       Active is read from the Space's own status types rather than matched on
@@ -808,6 +830,8 @@ def clickup_digest(since_ms: int = None, api_key: str = None) -> dict:
 
     moved = []
     for t in moved_raw:
+        if _is_not_doing(t):
+            continue
         row = _row(t, space_by_id)
         # Finishing beats being created: an item added and shipped inside the
         # same window is news because it shipped, and "added" would bury that.
@@ -890,9 +914,7 @@ def finished_tickets(spaces: list, start: date, end: date, api_key: str = None) 
     for t in tasks:
         status = t.get("status") or {}
         day = _ms_to_local_date(t.get("date_done") or t.get("date_closed"))
-        # "cancelled" is a closed status too, and it is not something he finished.
-        if (status.get("type") not in _FINISHED_TYPES or not day
-                or status.get("status", "").lower() in ("cancelled", "canceled")
+        if (status.get("type") not in _FINISHED_TYPES or not day or _is_not_doing(t)
                 or not start.isoformat() <= day <= end.isoformat()):
             continue
         items.append({
@@ -1182,7 +1204,9 @@ LIST_CLICKUP_TASKS_SCHEMA = {
                     "description": (
                         "Include finished Tasks (shipped, complete). Off by default, so "
                         "the result is live work. Turn it on to answer what he has "
-                        "already delivered."
+                        "already delivered. Tasks he decided not to do (won't do, "
+                        "cancelled) are not delivered work and stay out; to see those, "
+                        "pass that word as 'status' instead."
                     ),
                 },
             },

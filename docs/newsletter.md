@@ -13,7 +13,7 @@ has written Sunday's chat log. It covers Monday to Sunday; a late run covers the
 same week.
 
 1. **Gather.** Tickets finished in the week (`finished_tickets`, by the local finish
-   day; cancelled ones do not count), and every `Accomplished` and `Learned` line of
+   day; `won't do` and cancelled ones do not count), and every `Accomplished` and `Learned` line of
    the AI-chat log. Repository reviews and bookkeeping lines are dropped.
 2. **Hold.** The privacy rules below. A held item never reaches the model.
 3. **Score.** One call per item, thinking off, 0-10. 4 or more goes on the list. An

@@ -739,7 +739,8 @@ in the deferred `clickup` tool group; set
 here, and Wren's value is connecting that work to what else she knows.
 
 The **morning brief carries a Backlog section**: what moved since yesterday
-(including what shipped), then what is in flight right now, plus the in-flight
+(including what shipped, but not a ticket in `won't do` or `cancelled`), then
+what is in flight right now, plus the in-flight
 item untouched longest once it has been quiet a week. No model call — the lists
 are facts. A quiet night is one short line, not a paraphrase of nothing. The
 cursor lives in `config/clickup_state.json` and only advances after the email

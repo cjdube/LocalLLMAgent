@@ -267,6 +267,50 @@ def test_list_clickup_tasks_drops_done_type_statuses(stub, monkeypatch):
     assert [r["title"] for r in named["items"]] == ["Finished"]
 
 
+# Straight and curly apostrophe, any case, both spellings.
+NOT_DOING = ["won't do", "won\u2019t do", "Won't Do", "cancelled", "Canceled"]
+
+
+def _wren_with(status, kind="done"):
+    """The Wren Space with one more status, as Craig added "won't do" (type done)."""
+    return lambda token, team: [{"space": "wren", "name": "Wren", "id": "90147276901",
+                                 "statuses": WREN_STATUSES + [{"status": status, "type": kind}]}]
+
+
+@pytest.mark.parametrize("status", NOT_DOING)
+def test_list_clickup_tasks_never_counts_a_dropped_ticket_as_finished(stub, monkeypatch, status):
+    monkeypatch.setattr(clickup, "_spaces", _wren_with(status))
+    _set_tasks(stub, [_task("Live"), _task("Shipped", status="shipped"),
+                      _task("Dropped", status=status)])
+    # The backlog: neither finished one.
+    assert [r["title"] for r in clickup.list_clickup_tasks()["items"]] == ["Live"]
+    # Finished work: the shipped one only, and the result says what it left out.
+    done = clickup.list_clickup_tasks(include_done=True)
+    assert [r["title"] for r in done["items"]] == ["Live", "Shipped"]
+    assert done["item_count"] == 2 and done["note"].startswith("1 items he decided not to do")
+    # Asked for by name, with or without include_done.
+    for include_done in (False, True):
+        named = clickup.list_clickup_tasks(status=status, include_done=include_done)
+        assert [r["title"] for r in named["items"]] == ["Dropped"]
+        assert "note" not in named
+
+
+def test_list_clickup_tasks_asks_for_closed_items_when_a_status_is_named(stub):
+    """ClickUp hides closed Tasks, so without this "shipped" always came back empty."""
+    clickup.list_clickup_tasks(status="shipped")
+    [params] = [p for path, p in stub.calls if path.endswith("/task")]
+    assert params["include_closed"] == "true"
+
+
+def test_a_dropped_ticket_can_still_be_read_and_moved_to(stub, monkeypatch):
+    monkeypatch.setattr(clickup, "_spaces", _wren_with("won't do"))
+    _set_tasks(stub, [_task("Dropped", status="won't do"), _task("Live", task_id="live1")])
+    assert clickup.read_clickup_task("Dropped")["status"] == "won't do"
+    # A phone types the curly apostrophe; ClickUp gets its own spelling.
+    assert clickup.move_clickup_task("Live", "won\u2019t do")["moved"] is True
+    assert stub.writes == [("PUT", "/task/live1", {"status": "won't do"})]
+
+
 def test_list_clickup_tasks_include_done_asks_clickup_for_closed_items(stub):
     _set_tasks(stub, [_task("Shipped thing", status="shipped")])
     out = clickup.list_clickup_tasks(include_done=True)
@@ -534,6 +578,20 @@ def test_digest_labels_a_done_type_status_as_finished(stub, monkeypatch):
                             updated=str(_ms_days_ago(0)))])
     out = clickup.clickup_digest(since_ms=1787826125000)
     assert out["moved"][0]["change"] == "complete"
+
+
+@pytest.mark.parametrize("status", NOT_DOING)
+def test_digest_leaves_out_a_dropped_ticket(stub, monkeypatch, status):
+    """Deciding not to do something is not news, and "+N more" must not count it."""
+    monkeypatch.setattr(clickup, "_spaces", _wren_with(status))
+    dropped = _task("Dropped", status=status, updated=str(_ms_days_ago(0)))
+    _set_tasks(stub, [dropped, _task("Active", status="building")])
+    _set_moved(stub, [dropped, _task("Ship it", status="shipped")])
+    out = clickup.clickup_digest(since_ms=1787826125000)
+    assert [r["title"] for r in out["moved"]] == ["Ship it"]
+    assert out["moved_total"] == 1
+    assert [r["title"] for r in out["in_flight"]] == ["Active"]
+    assert out["in_flight_total"] == 1
 
 
 def test_digest_in_flight_is_the_active_group_per_space(stub):
@@ -1136,10 +1194,12 @@ def test_space_tickets_reads_one_space_with_finished_items(stub):
     """A post already written is as much "not new" as one still queued."""
     _set_tasks(stub, [_task("Two sites moved", status="to do", space="90147349460",
                             description="Lesson: price the risk."),
-                      _task("Managing context window", status="complete", space="90147349460")])
+                      _task("Managing context window", status="complete", space="90147349460"),
+                      _task("Dropped post", status="won't do", space="90147349460")])
     assert clickup.space_tickets("Blog")["items"] == [
         {"title": "Two sites moved", "status": "to do", "description": "Lesson: price the risk."},
         {"title": "Managing context window", "status": "complete", "description": ""},
+        {"title": "Dropped post", "status": "won't do", "description": ""},
     ]
     [params] = [p for path, p in stub.calls if path.endswith("/task")]
     assert params["space_ids[]"] == ["90147349460"] and params["include_closed"] == "true"
@@ -1178,6 +1238,13 @@ def test_finished_tickets_go_by_the_local_finish_day(stub, monkeypatch):
     assert out["items"][0]["space"] == "Blog" and out["items"][0]["description"] == "Notes."
     [params] = [p for path, p in stub.calls if path.endswith("/task")]
     assert params["space_ids[]"] == ["90147349460"] and params["include_closed"] == "true"
+
+
+@pytest.mark.parametrize("status", NOT_DOING)
+def test_finished_tickets_leave_out_a_dropped_ticket(stub, status):
+    _set_tasks(stub, [_finished("Dropped", 18, status, "done"), _finished("Real", 18)])
+    out = clickup.finished_tickets(["Blog"], date(2026, 11, 16), date(2026, 11, 22))
+    assert [i["title"] for i in out["items"]] == ["Real"]
 
 
 @pytest.mark.parametrize("spaces", [[], ["Nope"], [" "]])
