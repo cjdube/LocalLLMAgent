@@ -237,7 +237,8 @@ def merge(items: list, vectors: list) -> list:
 
 
 def _vectors(items: list) -> list:
-    return embed([f"clustering: {i['title']}" for i in items]) if items else []
+    # An update he added himself has no title, only his headline.
+    return embed([f"clustering: {i['title'] or i['headline']}" for i in items]) if items else []
 
 
 def build(items: list, earlier: list, logger) -> list:

@@ -59,7 +59,8 @@ from. His review stays the last check.
 Keep, Skip or Private; edit the headline and text; pick the section; Move up. The
 first kept item is the top story, and its label names its section. He writes the opening note. Two
 closed lists, skipped (closest calls first) and held, let him add an item to the
-list and write it himself. Changes save as he types to `config/newsletter.json`,
+list and write it himself. **Add your own update** puts in an empty item, already kept, for
+something Wren did not find; it gets the same final privacy check. Changes save as he types to `config/newsletter.json`,
 kept a year. A second run of the job never overwrites them.
 
 `WREN_NEWSLETTER_TITLE` and `WREN_NEWSLETTER_FOOTER` are the first and last lines. The
@@ -94,4 +95,5 @@ held-back weeks, at a score of 6 or more. **No model passed.**
 | `gemma4:26b-mlx`, score 4 or more | 7 of 9 | 3, read after the test, so not blind |
 
 Craig chose 4, with the near misses on top of the skipped list. **Run the test again
-after about four issues**, with the new choices in `config/newsletter.json`.
+after about four issues**, with the new choices in `config/newsletter.json`. Leave
+out items whose source is `you`: Wren never scored them.

@@ -114,6 +114,28 @@ def test_an_unknown_week_is_refused():
     assert "error" in nl.compose("2020-01-01")
 
 
+def test_his_own_update_joins_the_list_and_survives_a_second_run():
+    _save(_item("a", "keep"), _item("s", group="skipped"))
+    own = nl.update(WEEK, {"add": True})["item"]
+    assert own["choice"] == "keep" and own["group"] == "suggested" and own["source"] == "you"
+    assert "needs a headline and text" in nl.compose(WEEK)["error"]
+    nl.update(WEEK, {"id": own["id"], "headline": "I gave a talk"})
+    nl.update(WEEK, {"id": own["id"], "text": "Forty people came."})
+    nl.update(WEEK, {"id": own["id"], "section": "Business"})
+    _save(_item("a"), _item("s", group="skipped"))
+    nl.update(WEEK, {"move_up": own["id"]})
+    assert _ids() == [own["id"], "a", "s"]
+    assert "TOP STORY: BUSINESS\n\nI gave a talk\nForty people came." in nl.compose(WEEK)["text"]
+
+
+def test_his_own_update_gets_the_final_privacy_check_too():
+    _save()
+    own = nl.update(WEEK, {"add": True})["item"]
+    nl.update(WEEK, {"id": own["id"], "headline": "Lunch"})
+    nl.update(WEEK, {"id": own["id"], "text": "With Pat Example."})
+    assert nl.compose(WEEK)["blocked"][0]["id"] == own["id"]
+
+
 # ---- the finished text ----
 
 

@@ -263,6 +263,16 @@ def test_a_story_he_kept_before_does_not_come_back(run, monkeypatch):
     assert _week()["items"] == []
 
 
+def test_wren_does_not_suggest_what_he_already_added_himself(run, monkeypatch):
+    own = {**_item(""), "source": "you", "headline": "Map pins", "choice": "keep", "group": "suggested"}
+    store.save_week(date(2026, 11, 9), date(2026, 11, 15), [own], [])
+    monkeypatch.setattr(nl, "embed", lambda texts: [[float("Map pins" in t), float("Map pins" not in t)]
+                                                    for t in texts])
+    run["log"] = "# empty"
+    nl.main()
+    assert _week()["items"] == []
+
+
 def test_clickup_down_is_a_failed_run_and_stores_nothing(run):
     run["tickets"] = {"error": "401"}
     assert nl.main() == 1

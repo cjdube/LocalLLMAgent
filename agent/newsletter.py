@@ -5,12 +5,13 @@ tasks/newsletter.py fills one week at a time; the /newsletter page
 The rules live here because both sides need them: the job checks what it
 gathered, and compose() checks the final words again, edits included.
 
-An item: id, source, project, title, facts, day, score, headline, text, section,
+An item: id, source (ticket, chat, or you for one he added himself), project, title, facts, day, score, headline, text, section,
 flags, held (the rule that held it, or None), choice (keep, skip, private or
 None), group (suggested, held or skipped), allowed (reasons he let through once).
 """
 
 import re
+import secrets
 from datetime import date, datetime, timedelta
 from html import escape
 from pathlib import Path
@@ -114,7 +115,8 @@ def save_week(start: date, end: date, items: list, missing: list) -> dict:
 
 def update(week_id: str, change: dict) -> dict:
     """Save one edit from the page: {note} or {id, choice|section|group|headline|
-    text} or {move_up: id}. Returns {"ok": True} or {"error": ...}."""
+    text} or {move_up: id} or {add: true}. Returns {"ok": True}, with the new item
+    after an add, or {"error": ...}."""
     with locked(_STORE_PATH):
         data = _load()
         week = data["weeks"].get(week_id)
@@ -122,6 +124,14 @@ def update(week_id: str, change: dict) -> dict:
             return {"error": "no such week"}
         if "note" in change:
             week["note"], week["note_allowed"] = str(change["note"])[:MAX_TEXT_CHARS], []
+        elif change.get("add") is True:
+            item = {"id": f"you-{secrets.token_hex(6)}", "source": "you", "project": "Your own update",
+                    "title": "", "facts": "", "day": date.today().isoformat(), "score": None,
+                    "headline": "", "text": "", "section": "Built", "flags": [], "held": None,
+                    "choice": "keep", "group": "suggested", "allowed": []}
+            week["items"].append(item)
+            atomic_write_json(_STORE_PATH, data)
+            return {"ok": True, "item": item}
         elif "move_up" in change:
             _move_up(week["items"], change["move_up"])
         else:

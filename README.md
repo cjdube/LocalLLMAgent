@@ -728,7 +728,7 @@ on a quiet week. See [docs/daily-synthesis.md](docs/daily-synthesis.md#the-nudge
 ### Newsletter
 
 `http://127.0.0.1:8420/newsletter` lists the week's suggested newsletter items. Keep,
-skip or mark each one private, edit the words, then make a Gmail draft or copy the
+skip or mark each one private, edit the words, add your own update, then make a Gmail draft or copy the
 finished text. A last privacy check runs before both. Nothing is sent from here. See
 [docs/newsletter.md](docs/newsletter.md).
 

@@ -76,6 +76,7 @@
       <textarea id="note"></textarea>
       <h2>Suggested. This is a shortlist, not a ranking. The first one you keep is the lead story.</h2>
       <div id="suggested" class="panel"></div>
+      <div class="acts"><button id="add">Add your own update</button></div>
       <details class="panel"><summary id="skippedTitle"></summary><div id="skipped"></div></details>
       <details class="panel"><summary id="heldTitle"></summary><div id="held"></div></details>
     </div>
@@ -156,6 +157,7 @@ function countText() {
 }
 
 function metaLine(i) {
+  if (i.source === "you") return el("p", "meta", i.project);
   const parts = [i.project, i.source === "ticket" ? "ticket" : "chat log", fmtDay(i.day)];
   if (i.score != null) parts.push(`score ${i.score}/10`);
   return el("p", "meta", parts.join(" · "));
@@ -173,13 +175,16 @@ function suggestedRow(i, n) {
 
   const head = el("input");
   head.value = i.headline; head.placeholder = "Headline";
-  head.setAttribute("aria-label", "Headline for " + i.title);
+  head.id = "head-" + i.id;
+  const name = i.title || "your own update";
+  head.setAttribute("aria-label", "Headline for " + name);
   head.oninput = () => { i.headline = head.value; saveSoon("h" + i.id, () => ({ id: i.id, headline: i.headline })); };
   const text = el("textarea");
   text.value = i.text; text.placeholder = "Write this one yourself";
-  text.setAttribute("aria-label", "Text for " + i.title);
+  text.setAttribute("aria-label", "Text for " + name);
   text.oninput = () => { i.text = text.value; saveSoon("t" + i.id, () => ({ id: i.id, text: i.text })); };
-  row.append(head, text, factsBox(i));
+  row.append(head, text);
+  if (i.source !== "you") row.appendChild(factsBox(i));
 
   const acts = el("div", "acts");
   for (const [value, label] of [["keep", "Keep"], ["skip", "Skip"], ["private", "Private"]]) {
@@ -189,7 +194,7 @@ function suggestedRow(i, n) {
     acts.appendChild(b);
   }
   const pick = el("select");
-  pick.setAttribute("aria-label", "Section for " + i.title);
+  pick.setAttribute("aria-label", "Section for " + name);
   sections.forEach(s => { const o = el("option", null, s); o.value = s; pick.appendChild(o); });
   pick.value = i.section;
   pick.onchange = () => { i.section = pick.value; save({ id: i.id, section: i.section }); };
@@ -275,6 +280,17 @@ async function compose(allow) {
 }
 
 $("note").oninput = () => { week.note = $("note").value; saveSoon("note", () => ({ note: week.note })); };
+$("add").onclick = async () => {
+  $("add").disabled = true;
+  await flush();
+  let r;
+  try { r = await post(`/api/newsletter/${week.id}`, { add: true }); }
+  catch (e) { r = { error: "Wren did not answer" }; }
+  $("add").disabled = false;
+  if (!r.item) { $("status").textContent = `Not added: ${r.error}`; return; }
+  week.items.push(r.item);
+  renderSuggested("head-" + r.item.id);
+};
 $("see").onclick = () => compose(false);
 $("allow").onclick = () => compose(true);
 $("back").onclick = () => { show(false); $("status").textContent = countText(); };
