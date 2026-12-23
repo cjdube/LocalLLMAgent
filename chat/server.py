@@ -50,7 +50,7 @@ from agent.toolset import (
     render_toolgroups_index,
     tools_for,
 )
-from agent.tools import background
+from agent.tools import background, opportunities
 from agent.tools.notify import notify
 from agent.tools.skills import render_skills_index
 from agent.tools.wiki import render_lenses_index
@@ -1431,6 +1431,10 @@ def main():
     if warning:
         logger.warning(warning)
         notify(title="Wren config", message=warning)
+    interrupted = opportunities.fail_interrupted_research()
+    if interrupted:
+        logger.warning(f"{interrupted} company research run(s) were cut off by a "
+                       "restart — marked failed so they can be retried")
     app.run(host=WREN_CHAT_HOST, port=WREN_CHAT_PORT, threaded=True, debug=False)
 
 

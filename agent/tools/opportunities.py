@@ -296,6 +296,7 @@ def get_watchlist() -> list:
 from agent.tools._opportunities_feed import (  # noqa: E402
     all_items,
     close_missing,
+    fail_interrupted_research,
     flip_stalled,
     get_item,
     insert_new_items,

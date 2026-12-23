@@ -270,3 +270,16 @@ def test_watch_refuses_a_slug_that_would_move_the_fetch():
     for bad in ("evil.com/x", "a@evil.com", "a?b", "a#b", "a:8080", "..", "/acme", "a b"):
         assert "error" in opp.watch_company("Bad", "icims", bad), bad
     assert "error" not in opp.watch_company("Planet", "icims", "corporatecareers-planetfitness")
+
+
+def test_research_cut_off_by_a_restart_can_be_retried():
+    """A research thread dies with the chat server, and a "pending" marker with
+    no thread behind it refuses every retry."""
+    cut_off, finished = [i["id"] for i in opp.insert_new_items(
+        [_candidate(), _candidate("hn:123", "hiring")])]
+    opp.set_research(cut_off, {"status": "pending", "summary": None})
+    opp.set_research(finished, {"status": "done", "summary": "brief"})
+
+    assert opp.fail_interrupted_research() == 1
+    assert opp.get_item(cut_off)["research"]["status"] == "failed"
+    assert opp.get_item(finished)["research"]["status"] == "done"

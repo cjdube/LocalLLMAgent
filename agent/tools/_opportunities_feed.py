@@ -146,6 +146,23 @@ def set_research(item_id: str, research: dict) -> bool:
     return True
 
 
+def fail_interrupted_research() -> int:
+    """Mark every "pending" research as failed, and return how many. For the
+    chat server's startup only: the research threads live in that process, so a
+    marker that outlived a restart has nothing behind it, and the page refuses
+    to start research on an item that is still pending."""
+    with _locked():
+        data = _load()
+        stuck = [i for i in data["items"]
+                 if (i.get("research") or {}).get("status") == "pending"]
+        for item in stuck:
+            item["research"] = {"status": "failed", "summary": None}
+            item["updated"] = _now()
+        if stuck:
+            _save(data)
+    return len(stuck)
+
+
 def all_items(limit: int = 200) -> list:
     """Full item dicts, newest first — for the dashboard's /opportunities page
     (page-sized cap), not the model: list_opportunities is the

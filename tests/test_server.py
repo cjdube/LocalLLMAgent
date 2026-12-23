@@ -2270,3 +2270,13 @@ def test_a_cancelled_escalation_is_still_logged(auth_client, monkeypatch, fronti
     monkeypatch.setattr(srv, "advance", cancelled)
     assert auth_client.post("/chat/escalate").get_json()["type"] == "cancelled"
     assert _escalation_rows()[-1]["outcome"] == "cancelled"
+
+
+def test_main_fails_research_a_restart_cut_off(monkeypatch):
+    swept = []
+    monkeypatch.setattr(srv.opportunities, "fail_interrupted_research",
+                        lambda: swept.append(1) or 1)
+    monkeypatch.setattr(srv.app, "run", lambda **kw: None)
+    monkeypatch.setattr(srv, "_context_budget_warning", lambda: None)
+    srv.main()
+    assert swept == [1]
