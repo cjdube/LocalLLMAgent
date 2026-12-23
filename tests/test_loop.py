@@ -1751,3 +1751,15 @@ def test_a_cloud_call_under_the_cap_goes_out(monkeypatch, ledger):
     _patch_gemini(monkeypatch, [[_FakeChunk(parts=[_FakePart(text="cloud")])]])
     assert loop._llm_chat([{"role": "user", "content": "hi"}],
                           backend="gemini")["content"] == "cloud"
+
+
+def test_an_error_line_inside_the_stream_raises(monkeypatch):
+    """Ollama answers 200 before it generates, so a runner that dies mid-reply
+    reports it as an {"error": ...} line. Skipped, it read as an empty reply."""
+    chunks = [{"message": {"content": "par"}},
+              {"error": "model runner has unexpectedly stopped"}]
+    monkeypatch.setattr(loop.requests, "post",
+                        lambda url, json=None, timeout=None, stream=None: _FakeResponse(chunks))
+
+    with pytest.raises(loop.OllamaUnavailable, match="unexpectedly stopped"):
+        loop._ollama_chat([{"role": "user", "content": "hey"}])

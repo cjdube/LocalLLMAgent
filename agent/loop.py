@@ -278,6 +278,12 @@ def _ollama_chat(
                 if not line:
                     continue
                 chunk = json.loads(line)
+                if chunk.get("error"):
+                    # The 200 went out before generation began, so a runner that
+                    # dies mid-reply can only say so in the stream. Skipping the
+                    # line would pass the failure off as an empty reply.
+                    raise OllamaUnavailable(
+                        f"Ollama stopped mid-reply: {chunk['error']}")
                 msg = chunk.get("message") or {}
                 if msg.get("content"):
                     content_parts.append(msg["content"])
