@@ -536,3 +536,23 @@ def test_a_job_with_no_prefix_uses_the_tool_untouched(monkeypatch):
         "comment on the clickup task", "chat", None, None)
     assert "comment_on_clickup_task" not in dispatch, \
         "a chat job should not have this tool at all"
+
+
+def test_a_stalled_ollama_is_transient(monkeypatch):
+    # agent.loop turns every requests timeout and refused connection into
+    # OllamaUnavailable, so that is the only shape the local blip arrives in.
+    from agent.loop import OllamaUnavailable
+
+    failures = []
+    _capture_notify(monkeypatch)
+    monkeypatch.setattr(bg_worker, "notify_failure", lambda *a, **k: failures.append(a))
+
+    def stalled(*a, **k):
+        raise OllamaUnavailable("Ollama is up but stalled")
+
+    monkeypatch.setattr(bg_worker, "advance", stalled)
+    jid = background.run_in_background("research x")["id"]
+
+    assert bg_worker.main() == 0
+    assert background.get_job_result(jid)["status"] == "pending"
+    assert failures == []

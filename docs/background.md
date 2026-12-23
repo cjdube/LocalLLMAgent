@@ -121,7 +121,8 @@ Transient errors — the model runner restarting, a network blip — don't
 terminally fail a job. The worker leaves it actionable with a bumped attempt
 counter and the next poll retries, marking it `failed` only after
 `MAX_TRANSIENT_ATTEMPTS`. Transient classification covers both the Ollama path
-(`requests` connection/timeout errors) and the Gemini path
+(`OllamaUnavailable`, which `agent/loop.py` raises for every connection or
+timeout error) and the Gemini path
 (`google.genai` 5xx / httpx transport errors) when a task is cloud-routed.
 
 **Crash caveat:** a job whose *process* is killed mid-run (not a caught error)

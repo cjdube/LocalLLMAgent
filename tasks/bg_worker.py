@@ -72,7 +72,10 @@ def _transient_exceptions() -> tuple:
     Tool-level errors never surface here (the loop funnels them into error dicts
     the model sees); what does is the backend itself being unreachable mid-call.
 
-    Ollama raises those through `requests`. With WREN_LLM_BACKEND=gemini — which
+    agent.loop turns every `requests` timeout or refused connection from Ollama
+    into OllamaUnavailable, so that is what a local blip looks like here; the raw
+    requests classes stay for anything else in the run that raises them. With
+    WREN_LLM_BACKEND=gemini — which
     per docs/llm-backend.md routes this worker too — the same class of blip
     arrives instead as a google.genai ServerError (5xx) or an httpx transport
     error, and a tuple naming only the requests classes sends it to the
@@ -85,7 +88,9 @@ def _transient_exceptions() -> tuple:
     common case this module keeps import-light for — never pays for the cloud
     SDK, and a machine without it installed still works.
     """
-    transient = [requests.exceptions.ConnectionError, requests.exceptions.Timeout]
+    from agent.loop import OllamaUnavailable
+    transient = [OllamaUnavailable,
+                 requests.exceptions.ConnectionError, requests.exceptions.Timeout]
     try:
         import httpx
         from google.genai import errors as genai_errors
