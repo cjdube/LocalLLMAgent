@@ -127,7 +127,9 @@ def _section(icon: str, title: str, body_html: str) -> str:
     </div>"""
 
 
-def _events_html(events: list, hours_ahead: int = None) -> str:
+def _events_html(events: list, hours_ahead: int = None, error: str = None) -> str:
+    if error:
+        return f'<span class="empty">Calendar unavailable: {html.escape(error)}</span>'
     if not events:
         hours = CALENDAR_HOURS_AHEAD if hours_ahead is None else hours_ahead
         return f'<span class="empty">Nothing on the calendar in the next {hours} hours.</span>'
@@ -371,6 +373,7 @@ def render_brief_html(
     scores_errors: dict = None,
     backlog: dict = None,
     backlog_error: str = None,
+    events_error: str = None,
 ) -> str:
     date_str = datetime.now().strftime("%A, %B %-d")
     # Scores sit with Tasks (what happened) rather than Calendar (what's coming),
@@ -379,7 +382,7 @@ def render_brief_html(
     scores_body = _scores_html(scores or [], scores_errors)
     sections = (
         _section("☀️", "Today at a Glance", html.escape(glance_text) or "No summary available.")
-        + _section("\U0001F4C5", "Calendar", _events_html(events))
+        + _section("\U0001F4C5", "Calendar", _events_html(events, error=events_error))
         + _section("✅", "Tasks Due Soon", _tasks_html(tasks, tasks_error))
         + (_section("\U0001F3C6", "Scores", scores_body) if scores_body else "")
         + _section("\U0001F324️", "Weather", _weather_html(weather))
@@ -437,6 +440,7 @@ def build_and_send_brief(logger: Optional[logging.Logger] = None) -> dict:
         events_result = get_upcoming_events(hours_ahead=CALENDAR_HOURS_AHEAD)
         if logger:
             logger.info(f"get_upcoming_events -> {events_result}")
+        events_error = events_result.get("error")
         events = events_result.get("events", [])
 
         tasks_result = get_tasks_due_soon(hours_ahead=48)
@@ -467,8 +471,11 @@ def build_and_send_brief(logger: Optional[logging.Logger] = None) -> dict:
             system_prompt=GLANCE_SYSTEM_PROMPT,
             user_prompt=(
                 f"weather: {weather}\n"
-                f"events_today: {events_today}\n"
-                f"events_later: {events_later}"
+                + ("calendar: could not be read. Write only about the weather, and "
+                   "do not say whether anything is scheduled."
+                   if events_error else
+                   f"events_today: {events_today}\n"
+                   f"events_later: {events_later}")
             ),
             backend=brief_backend,
             think=False,
@@ -525,6 +532,7 @@ def build_and_send_brief(logger: Optional[logging.Logger] = None) -> dict:
             scores_errors,
             backlog,
             backlog_error,
+            events_error,
         )
         result = send_email(
             subject=f"Morning Brief - {today_str()}",

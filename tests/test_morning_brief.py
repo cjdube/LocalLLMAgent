@@ -458,3 +458,19 @@ def test_a_delivered_brief_still_completes_and_advances_both_cursors(
     assert runs[0]["status"] == "success"
     assert brief_pipeline["starred"], "starred cursor should advance on a good send"
     assert brief_pipeline["clickup"] == [1787826143872]
+
+
+def test_an_unreadable_calendar_is_not_reported_as_a_free_day(brief_pipeline, monkeypatch):
+    """Both places the brief talks about the day: the Calendar section and the
+    glance, which is told to say "nothing scheduled" when events_today is empty."""
+    sent, prompts = {}, []
+    monkeypatch.setattr(mb, "get_upcoming_events", lambda **k: {"error": "backend <down>"})
+    monkeypatch.setattr(mb, "complete_text", lambda **k: prompts.append(k["user_prompt"]) or "Sunny.")
+    monkeypatch.setattr(mb, "send_email", lambda **k: sent.update(k) or {"message_id": "m1"})
+
+    mb.build_and_send_brief(logger=None)
+
+    assert "Calendar unavailable: backend &lt;down&gt;" in sent["body"]
+    assert "Nothing on the calendar" not in sent["body"]
+    assert "events_today: []" not in prompts[0]
+    assert "could not be read" in prompts[0]
