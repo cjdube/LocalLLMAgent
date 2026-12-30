@@ -17,8 +17,8 @@ EASTERN = ZoneInfo("America/New_York")
 def test_due_soon_cutoff_is_end_of_local_day_two_days_out():
     now = datetime(2026, 7, 7, 9, 0, 0, tzinfo=EASTERN)  # Tuesday 9am ET
     cutoff = _due_soon_cutoff(48, now)
-    # 9am Tue + 48h = 9am Thu -> end of Thursday local day.
-    assert cutoff == "2026-07-10T03:59:59.999999Z"
+    # 9am Tue + 48h = 9am Thu -> the whole of Thursday's date.
+    assert cutoff == "2026-07-09T23:59:59Z"
 
 
 def test_due_soon_cutoff_returns_utc_z_suffix():
@@ -36,8 +36,15 @@ def test_due_soon_cutoff_default_48h_matches_explicit_call():
 def test_due_soon_cutoff_zero_hours_is_end_of_today():
     now = datetime(2026, 7, 7, 9, 0, 0, tzinfo=EASTERN)
     cutoff = _due_soon_cutoff(0, now)
-    # End of Tuesday 2026-07-07 in EDT (UTC-4) is 2026-07-08 03:59:59.999999 UTC.
-    assert cutoff == "2026-07-08T03:59:59.999999Z"
+    assert cutoff == "2026-07-07T23:59:59Z"
+
+
+def test_due_soon_cutoff_uses_the_local_date_and_leaves_out_the_next_one():
+    # 9pm Tuesday in ET is already Wednesday in UTC. `due` is midnight UTC of the
+    # due date, so a cutoff in local time let Wednesday's tasks in.
+    now = datetime(2026, 7, 7, 21, 0, 0, tzinfo=EASTERN)
+    cutoff = _due_soon_cutoff(0, now)
+    assert "2026-07-07T00:00:00.000Z" <= cutoff < "2026-07-08T00:00:00.000Z"
 
 
 # --------------------------------------------------------------------------- #

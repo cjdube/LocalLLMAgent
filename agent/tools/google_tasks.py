@@ -19,7 +19,7 @@ Usage:
 import argparse
 import json
 import sys
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 
@@ -138,15 +138,13 @@ COMPLETE_TASK_TOOL_SCHEMA = {
 
 
 def _due_soon_cutoff(hours_ahead: int, now: datetime) -> str:
-    """RFC 3339 UTC timestamp for the end of the local day that `now + hours_ahead`
-    falls on — used as tasks().list()'s dueMax. Tasks' `due` field is
-    date-granularity only (always UTC midnight), so rounding the cutoff up to
-    end-of-day means "due within 48 hours" captures whole due *dates* (today,
-    tomorrow, the day after) rather than an arbitrary mid-day instant that
-    would cut off a task due later the same day. `now` must be tz-aware."""
-    target_date = (now + timedelta(hours=hours_ahead)).date()
-    end_of_day = datetime.combine(target_date, time(23, 59, 59, 999999), tzinfo=now.tzinfo)
-    return end_of_day.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    """tasks().list()'s dueMax: the last second of the local date that
+    `now + hours_ahead` falls on. Tasks' `due` field is a date, always written as
+    midnight UTC of that date, so the date is compared as written: "due within 48
+    hours" means whole due *dates* (today, tomorrow, the day after). Converting
+    the end of the local day to UTC instead ran into the next date and let that
+    day's tasks in. `now` must be tz-aware."""
+    return f"{(now + timedelta(hours=hours_ahead)).date().isoformat()}T23:59:59Z"
 
 
 def _all_tasklists() -> list[dict]:
