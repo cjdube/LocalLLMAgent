@@ -25,6 +25,9 @@ from agent.tools._http import http_error, load_env, missing_key_error, print_res
 load_env()
 
 FORECAST_URL = "https://api.openweathermap.org/data/2.5/forecast"
+US_STATES = frozenset(
+    "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT "
+    "NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split())
 MAX_DAYS = 5  # ceiling of OpenWeatherMap's free 5-day/3-hour forecast endpoint
 
 TOOL_SCHEMA = {
@@ -131,9 +134,10 @@ def parse(raw: dict, days: int = 1) -> dict:
 def _normalize_location(location: str) -> str:
     """OpenWeatherMap's city lookup wants 'City,ST,US' with no spaces. Models
     tend to pass loosely formatted strings like 'Portland, OR' — coerce those
-    into the strict format rather than relying on the model to get it right."""
+    into the strict format rather than relying on the model to get it right.
+    'London, GB' names a country already and stays as it is."""
     parts = [p.strip() for p in location.split(",") if p.strip()]
-    if len(parts) == 2 and len(parts[1]) == 2 and parts[1].isalpha():
+    if len(parts) == 2 and parts[1].upper() in US_STATES:
         parts.append("US")
     return ",".join(parts)
 

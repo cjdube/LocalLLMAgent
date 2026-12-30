@@ -19,11 +19,16 @@ def test_clamp_days_bounds():
 
 
 def test_normalize_location_appends_us_to_city_state():
-    # The heuristic treats any 2-letter second token as a US state (per its
-    # docstring) — "City, CC" country forms are inherently ambiguous to it.
+    # A code that is both a state and a country (CA, DE) reads as the state.
     assert weather._normalize_location("Portland, OR") == "Portland,OR,US"
     assert weather._normalize_location("Portland,OR,US") == "Portland,OR,US"
     assert weather._normalize_location("Montreal, QC, CA") == "Montreal,QC,CA"
+
+
+def test_normalize_location_leaves_a_country_code_alone():
+    # London,GB is the example in the module's own usage text.
+    assert weather._normalize_location("London, GB") == "London,GB"
+    assert weather._normalize_location("Paris, fr") == "Paris,fr"
 
 
 def _entry(dt, temp, desc="clear sky", pop=0.0):
