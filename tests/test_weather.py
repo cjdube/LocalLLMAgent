@@ -63,6 +63,20 @@ def test_parse_empty_list_raises():
         pass
 
 
+def test_metric_results_are_not_labelled_as_fahrenheit(monkeypatch):
+    monkeypatch.setenv("OPENWEATHERMAP_API_KEY", "k")
+    raw = {"list": [_entry(1_700_000_000 + i * 10800, 5) for i in range(16)],
+           "city": {"name": "Paris", "country": "FR", "timezone": 3600}}
+    monkeypatch.setattr(weather, "fetch_forecast", lambda *a: raw)
+
+    out = weather.fetch_weather("Paris,FR", units="metric", days=2)
+
+    assert out["current"]["temp_c"] == 5 and out["current"]["feels_like_c"] == 5
+    assert out["current"]["wind_mps"] == 5
+    assert out["next_24h"]["high_c"] == 5 and out["daily_forecast"][0]["low_c"] == 5
+    assert "_f'" not in str(out) and "mph" not in str(out)
+
+
 # --------------------------------------------------------------------------- #
 # fetch_weather error mapping — through the shared _http.http_error
 # --------------------------------------------------------------------------- #

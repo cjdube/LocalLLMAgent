@@ -67,7 +67,7 @@ def fetch_forecast(location: str, units: str, days: int, api_key: str) -> dict:
     return resp.json()
 
 
-def _day_summary(entries: list) -> dict:
+def _day_summary(entries: list, t: str) -> dict:
     temps = [e["main"]["temp"] for e in entries]
     pops = [e.get("pop", 0) for e in entries]
     any_precip = any(("rain" in e) or ("snow" in e) for e in entries)
@@ -82,21 +82,23 @@ def _day_summary(entries: list) -> dict:
     summary_parts.append(f"High {high}, low {low}.")
 
     return {
-        "high_f": high,
-        "low_f": low,
+        f"high_{t}": high,
+        f"low_{t}": low,
         "max_precip_pct": max_pop_pct,
         "any_precip": any_precip,
         "summary": " ".join(summary_parts),
     }
 
 
-def parse(raw: dict, days: int = 1) -> dict:
+def parse(raw: dict, days: int = 1, units: str = "imperial") -> dict:
+    # The field names carry the unit: the model repeats what the name says.
+    t, wind = ("c", "mps") if units == "metric" else ("f", "mph")
     entries = raw.get("list", [])
     if not entries:
         raise ValueError("forecast list empty")
 
     current = entries[0]
-    next_24h = _day_summary(entries[:8])
+    next_24h = _day_summary(entries[:8], t)
     desc = current["weather"][0]["description"]
 
     city = raw.get("city", {})
@@ -106,11 +108,11 @@ def parse(raw: dict, days: int = 1) -> dict:
         "location": location_str,
         "as_of": datetime.fromtimestamp(current["dt"]).isoformat(),
         "current": {
-            "temp_f": round(current["main"]["temp"]),
-            "feels_like_f": round(current["main"]["feels_like"]),
+            f"temp_{t}": round(current["main"]["temp"]),
+            f"feels_like_{t}": round(current["main"]["feels_like"]),
             "description": desc,
             "humidity_pct": current["main"].get("humidity"),
-            "wind_mph": round(current.get("wind", {}).get("speed", 0)),
+            f"wind_{wind}": round(current.get("wind", {}).get("speed", 0)),
         },
         "next_24h": next_24h,
     }
@@ -125,7 +127,7 @@ def parse(raw: dict, days: int = 1) -> dict:
             local_date = datetime.fromtimestamp(e["dt"], tz=tz).date().isoformat()
             buckets.setdefault(local_date, []).append(e)
         result["daily_forecast"] = [
-            {"date": date, **_day_summary(day_entries)} for date, day_entries in buckets.items()
+            {"date": date, **_day_summary(day_entries, t)} for date, day_entries in buckets.items()
         ]
 
     return result
@@ -159,7 +161,7 @@ def fetch_weather(location: str = None, units: str = "imperial", days: int = 1, 
         return http_error(e)
 
     try:
-        return parse(raw, days)
+        return parse(raw, days, units)
     except Exception as e:
         return {"error": f"parse error: {e}"}
 

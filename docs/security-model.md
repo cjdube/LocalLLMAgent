@@ -292,7 +292,7 @@ halves are asserted: the key appears in the log, the value does not.
 exception messages: `raise_for_status()` raises "401 Client Error: Unauthorized
 for url: <url>", and a `ConnectionError` carries "Max retries exceeded with url:
 <path?query>". Almost every API here authenticates by header, but
-`agent/tools/weather.py:62` passes its key as `appid=` in the query string, so
+`fetch_forecast()` in `agent/tools/weather.py` passes its key as `appid=` in the query string, so
 that exception text *is* a live credential.
 
 That matters because the `{"error": ...}` dicts those exceptions become do not
