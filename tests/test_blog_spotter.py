@@ -186,3 +186,19 @@ def test_parse_sessions_can_keep_sessions_with_only_accomplished_lines():
     assert bs.parse_sessions(log, _DAY) == []
     [s] = bs.parse_sessions(log, _DAY, need=("accomplished", "learned"))
     assert s["accomplished"] == ["Shipped a page."] and s["learned"] == []
+
+
+def test_the_models_words_cannot_change_the_run_status(stub, monkeypatch):
+    """The dashboard reads status from log text. A lesson that says "run ...
+    complete" closed the run as a success, and the failure after it was lost."""
+    from chat import insights
+    from tasks import _common
+    monkeypatch.setattr(bs, "setup_logger", _common.setup_logger)
+    stub["reply"] = _reply(7, lesson="A run is not complete when a step failed.")
+    monkeypatch.setattr(bs, "space_tickets", lambda space: {"error": "401"})
+
+    assert bs.main() == 1
+
+    [run] = insights.parse_runs(_common.LOGS_DIR / "blog_spotter.log")
+    assert run["status"] == "failure" and "401" in run["error"]
+    assert "step failed" not in run["error"]

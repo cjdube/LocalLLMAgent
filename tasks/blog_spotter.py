@@ -176,7 +176,9 @@ def judge(sessions: list, logger, backend) -> list:
         verdict = parse_verdict(raw)
         if verdict:
             ideas.append({"session": s, "score": verdict[0], "lesson": verdict[1], "why": verdict[2]})
-        logger.info(f"Judge [{s['key']}]: {' | '.join((raw or '').strip().splitlines())}")
+        # " -> " marks quoted text, so chat/insights.py does not read a lesson that
+        # says "failed" or "run complete" as this run's own status.
+        logger.info(f"Judge [{s['key']}] -> {' | '.join((raw or '').strip().splitlines())}")
     if len(ideas) < len(sessions):
         logger.warning(f"{len(sessions) - len(ideas)} of {len(sessions)} judge repl(ies) "
                        "had no SCORE/LESSON/WHY lines; those sessions were dropped")
@@ -267,7 +269,7 @@ def main() -> int:
                 break
             match = existing_ticket(idea, tickets, listing, logger, backend) if tickets else None
             if match:
-                logger.info(f"{idea['session']['key']}: already a Blog ticket: {match['title']}")
+                logger.info(f"{idea['session']['key']}: already a Blog ticket -> {match['title']}")
                 continue
             kept.append(idea)
         if not kept:
