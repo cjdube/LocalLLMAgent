@@ -294,7 +294,7 @@ tool-result problem. Their limits bound the **input** they compact into a prompt
 | Task | Constants |
 |---|---|
 | `blog_spotter` | `WINDOW_DAYS` 7, `MIN_SCORE` 6, `MAX_IDEAS` 5 (a cap on what is pushed; every session in the window is judged, one ~1s call each), `DEDUPE_SIMILARITY` 0.85, `REPS` 3, `MAX_SESSION_CHARS` 2000 |
-| `newsletter` | `MIN_SCORE` 4, `MAX_DRAFTS` 12 (every item is scored, ~0.3s each; about 300 a week took under 2 minutes), `SAME_STORY` 0.84, `MAX_SCORE_CHARS` 700, `MAX_DRAFT_CHARS` 900, `REPEAT_WEEKS` 8 |
+| `newsletter` | `MAX_WEEK_CHARS` 100,000 (the whole week goes in each pick call; a longer week is cut and logged), `MAX_LINE_CHARS` 300, `MAX_NOTE_CHARS` 200, `VOTES` 5, `MAX_STORIES` 8, `MAX_STORY_LINES` 8, `MAX_DRAFT_CHARS` 1500, `SAME_STORY` 0.84, `REPEAT_WEEKS` 8 |
 | `opportunity_digest` | `MAX_SCORE_ITEMS` 40 (batch size — one model call per batch), `_SNIPPET_CHARS` 300, `_EDGAR_MAX_PAGES` 3, `_HN_MAX_PAGES` 3, `_EDGAR_DEFAULT_LOOKBACK_DAYS` 7 |
 | `project_scan` | `MAX_TOPICS` 15, `MAX_SUMMARY_CHARS` 300 |
 | `starred_blurbs` | `README_CHARS` 2000 |
