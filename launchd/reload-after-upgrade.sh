@@ -304,6 +304,7 @@ fi
 # any work.
 was_reloaded() {
     local wanted="$1" item
+    [ ${#reloaded[@]} -gt 0 ] || return 1   # bash 3.2 aborts on an empty array
     for item in "${reloaded[@]}"; do
         [ "$item" = "$wanted" ] && return 0
     done

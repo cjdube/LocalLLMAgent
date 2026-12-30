@@ -30,10 +30,12 @@ case "$1" in
         label="${2##*/}"
         [ -e "$state/loaded/$label" ] || exit 113
         [ -e "$state/running/$label" ] && echo "    state = running"
+        [ -e "$state/flagged/$label" ] && echo "    needs LWCR update"
         exit 0 ;;
     bootout)
         rm -f "$state/loaded/${2##*/}" "$state/running/${2##*/}" ;;
     bootstrap)
+        [ -e "$state/broken/$(basename "$3" .plist)" ] && exit 5
         touch "$state/loaded/$(basename "$3" .plist)" ;;
 esac
 """
@@ -60,10 +62,12 @@ def world(tmp_path):
     agents.mkdir(parents=True)
     state = tmp_path / "launchd"
     (state / "loaded").mkdir(parents=True)
-    (state / "running").mkdir()
+    for name in ("running", "flagged", "broken"):
+        (state / name).mkdir()
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     _executable(bin_dir / "launchctl", LAUNCHCTL)
+    _executable(bin_dir / "sleep", "#!/bin/bash\n")
 
     def agent(label, running=False, **keys):
         plist = {"Label": label, "ProgramArguments": [str(python)], **keys}
@@ -88,7 +92,7 @@ def world(tmp_path):
     agent("local.wren.wren", KeepAlive=True)
     # A recorded fingerprint that no longer matches: the upgrade has happened.
     (root / "config" / ".interpreter_id").write_text("/old/python3.12 1 1\n")
-    return {"agent": agent, "run": run, "pushes": pushes, "calls": calls,
+    return {"agent": agent, "state": state, "run": run, "pushes": pushes, "calls": calls,
             "fingerprint": root / "config" / ".interpreter_id"}
 
 
@@ -123,3 +127,17 @@ def test_a_scheduled_job_caught_mid_run_is_still_left_alone(world):
     assert not any(c.startswith("bootout") and c.endswith("/local.wren.morningbrief")
                    for c in world["calls"]())
     assert "/old/python3.12" in world["fingerprint"].read_text()
+
+
+def test_a_job_that_cannot_be_reloaded_is_still_reported(world):
+    # Nothing reloaded leaves the script's `reloaded` array empty, and bash 3.2
+    # aborts on an empty array under `set -u`: it died before this push.
+    world["agent"]("local.wren.morningbrief", StartCalendarInterval={"Hour": 6, "Minute": 30})
+    for name in ("flagged", "broken"):
+        (world["state"] / name / "local.wren.morningbrief").touch()
+
+    result = world["run"]()
+
+    assert result.returncode == 1
+    assert "unbound variable" not in result.stderr
+    assert any("COULD NOT RELOAD: morningbrief" in p for p in world["pushes"]())
