@@ -217,7 +217,11 @@ def _task_outcomes(now: datetime) -> dict[str, list[str]]:
             if start and start >= cutoff:
                 recent.append((run, start))
 
-        if not recent:
+        # Since the due time, not just in the window: the /newsletter page and "Run
+        # now" start jobs early, and that must not hide a scheduled run that never came.
+        # A task due just now may not have logged its start, so it keeps the window.
+        since = due if due <= stall_cutoff else cutoff
+        if not any(s >= since for _, s in recent):
             out["missing"].append(task["key"])
             continue
         if any(r["status"] == "failure" for r, _ in recent):

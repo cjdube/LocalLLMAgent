@@ -46,7 +46,7 @@ started. Absence of evidence is the signal. Three outcomes:
 |---|---|
 | `failed` | The run logged an error. |
 | `stalled` | Started, never logged an end, and is over an hour old — the process died without raising (SIGKILL, OOM), which no error line records. |
-| `missing` | No run at all in the window. launchd never fired it, or it died on import. |
+| `missing` | No run since the task's last due time. launchd never fired it, or it died on import. A run started by hand before that time does not count. |
 
 Daemons (chat server, `bg_worker`, `reminder_sweep`) are skipped — they emit no
 run boundaries.

@@ -393,6 +393,34 @@ def test_yesterdays_run_does_not_count_as_today(monkeypatch, tmp_path):
     assert log_inspector._task_outcomes(NOW)["missing"] == ["morning_brief"]
 
 
+def test_a_run_on_demand_before_the_due_time_does_not_hide_a_missed_one(monkeypatch, tmp_path):
+    """The /newsletter page and "Run now" start jobs off schedule. A good run
+    yesterday afternoon says nothing about the start that was due this morning."""
+    monkeypatch.setattr(log_inspector, "discover_tasks", lambda: [_task(tmp_path)])
+    due = log_inspector._last_due({"Hour": 6, "Minute": 0}, NOW)
+    at = due - timedelta(hours=14)
+    assert at > NOW - timedelta(hours=log_inspector.WINDOW_HOURS)
+    (tmp_path / "morning_brief.log").write_text("\n".join(_run(
+        at, "morning brief",
+        _line(at + timedelta(seconds=5), "INFO", "Morning brief run complete"),
+    )) + "\n")
+    assert log_inspector._task_outcomes(NOW)["missing"] == ["morning_brief"]
+
+
+def test_a_task_due_at_this_very_minute_is_not_called_missing(monkeypatch, tmp_path):
+    """blog_comments is due at 8:00, the same minute as the inspection, and may
+    not have logged its start yet. Yesterday's run still speaks for it."""
+    now = NOW.replace(hour=8, minute=0, second=3)
+    monkeypatch.setattr(log_inspector, "discover_tasks", lambda: [
+        _task(tmp_path, "blog_comments", schedule={"Hour": 8, "Minute": 0})])
+    at = now - timedelta(hours=23, minutes=59)
+    (tmp_path / "blog_comments.log").write_text("\n".join(_run(
+        at, "blog comments",
+        _line(at + timedelta(seconds=5), "INFO", "Blog comments run complete"),
+    )) + "\n")
+    assert log_inspector._task_outcomes(now)["missing"] == []
+
+
 # --------------------------------------------------------------------------- #
 # Rollup
 # --------------------------------------------------------------------------- #
